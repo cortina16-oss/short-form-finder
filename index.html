@@ -1,0 +1,1195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Short-Form Finder</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: two-pane workbench — setup rail on the left, results ledger on the right; stacks below 1000px. */
+:root {
+  --bg: #f4f6f9; --surface: #ffffff; --sunken: #eef1f6; --ink: #182030; --muted: #586377; --line: #d9dee8;
+  --accent: #2f4fb5; --accent-ink: #ffffff; --accent-soft: #e4eafb; --warn: #9a5b00; --warn-soft: #fdf1dc; --good: #1d7a4f; --bad: #b3261e;
+  --display: "IBM Plex Serif", Georgia, "Times New Roman", serif; --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  --r: 6px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #11151d; --surface: #181e29; --sunken: #121822; --ink: #e5e9f1; --muted: #9aa5b8; --line: #2b3444;
+  --accent: #8fa6ff; --accent-ink: #0d1220; --accent-soft: #232d4a; --warn: #f0b45a; --warn-soft: #3a2c14; --good: #63c99a; --bad: #ff8a80; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #11151d; --surface: #181e29; --sunken: #121822; --ink: #e5e9f1; --muted: #9aa5b8; --line: #2b3444;
+  --accent: #8fa6ff; --accent-ink: #0d1220; --accent-soft: #232d4a; --warn: #f0b45a; --warn-soft: #3a2c14; --good: #63c99a; --bad: #ff8a80; color-scheme: dark }
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--ink); font: 14px/1.5 var(--body); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px 40px }
+.wrap { max-width: 1600px; margin: 0 auto; display: grid; gap: 18px }
+header.top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 20px; border-bottom: 1px solid var(--line); padding-bottom: 12px }
+h1 { font: 600 26px/1.15 var(--display); margin: 0; letter-spacing: -0.01em; text-wrap: balance }
+.lede { color: var(--muted); margin: 4px 0 0; max-width: 70ch }
+.grid { display: grid; grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); gap: 18px; align-items: start }
+@media (max-width: 1000px) { .grid { grid-template-columns: minmax(0, 1fr) } }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; display: grid; gap: 12px; min-width: 0 }
+.panel h2 { font: 600 15px/1.3 var(--body); margin: 0; display: flex; align-items: baseline; gap: 8px }
+.panel h2 .step { font: 500 11px var(--mono); color: var(--accent); letter-spacing: 0.06em }
+.rail { display: grid; gap: 14px; min-width: 0 }
+.hint { color: var(--muted); font-size: 12.5px; margin: 0 }
+label.field { display: grid; gap: 4px; font-size: 12.5px; color: var(--muted) }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end }
+.row > * { min-width: 0 }
+input[type=number], input[type=text], select, textarea { font: 13px var(--body); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; min-width: 0 }
+input[type=number] { width: 84px; font-family: var(--mono) }
+textarea { width: 100%; min-height: 84px; font: 12px/1.4 var(--mono); resize: vertical }
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, th button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+button { font: 500 13px var(--body); border-radius: 4px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); padding: 7px 12px; cursor: pointer }
+button:hover { border-color: var(--accent) }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600 }
+button:disabled { opacity: .5; cursor: not-allowed }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden }
+.seg button { border: 0; border-radius: 0; background: transparent; padding: 6px 12px }
+.seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600 }
+.vars { max-height: 330px; overflow: auto; border: 1px solid var(--line); border-radius: 4px }
+.vars table { width: 100%; border-collapse: collapse; font-size: 12.5px }
+.vars th, .vars td { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap }
+.vars th { position: sticky; top: 0; background: var(--sunken); font-weight: 600; color: var(--muted); font-size: 11.5px; z-index: 1 }
+.vars td.name { font-family: var(--mono); max-width: 140px; overflow: hidden; text-overflow: ellipsis }
+.vars select { padding: 3px 4px; font-size: 12px }
+.chip { display: inline-block; font: 500 11px var(--mono); padding: 1px 6px; border-radius: 10px; background: var(--sunken); color: var(--muted) }
+.chip.ok { background: var(--accent-soft); color: var(--accent) }
+.chip.warn { background: var(--warn-soft); color: var(--warn) }
+details { border-top: 1px solid var(--line); padding-top: 10px }
+details > summary { cursor: pointer; font-weight: 600; font-size: 13px }
+details[open] > summary { margin-bottom: 10px }
+.weights { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px }
+.status { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; font-size: 13px; color: var(--muted) }
+.status strong { color: var(--ink); font-family: var(--mono); font-weight: 500 }
+.bar { height: 4px; background: var(--sunken); border-radius: 2px; overflow: hidden; flex: 1 1 160px; min-width: 120px }
+.bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .15s }
+.msg { padding: 8px 10px; border-radius: 4px; font-size: 13px; background: var(--warn-soft); color: var(--warn) }
+.msg.err { color: var(--bad) }
+.filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px 12px; align-items: end }
+.filters input[type=number] { width: 100% }
+.filters input[type=text] { width: 100% }
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 4px; background: var(--surface) }
+table.res { border-collapse: collapse; width: 100%; font-size: 12.5px; font-variant-numeric: tabular-nums }
+table.res th, table.res td { padding: 4px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; text-align: right }
+/* headings wrap onto two or three lines so the numeric columns stay narrow */
+table.res th { white-space: normal; vertical-align: bottom; line-height: 1.25; min-width: 3.6em; max-width: 7.5em }
+table.res th { background: var(--sunken); position: sticky; top: 0; font-weight: 600; color: var(--muted); font-size: 11.5px }
+table.res th button { all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: center }
+table.res th button[data-active] { color: var(--accent) }
+table.res td { font-family: var(--mono) }
+table.res td.items, table.res th.items { text-align: left; font-family: var(--mono); white-space: normal; min-width: 170px; max-width: 340px }
+table.res tbody tr:hover { background: var(--sunken) }
+td .flag { color: var(--warn); cursor: help }
+.pager { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; font-size: 12.5px; color: var(--muted) }
+.notes { font-size: 13px; color: var(--ink); display: grid; gap: 8px; max-width: 95ch }
+.notes p { margin: 0 }
+.notes code { font-family: var(--mono); font-size: 12px; background: var(--sunken); padding: 0 4px; border-radius: 3px }
+table.defs { border-collapse: collapse; width: 100%; font-size: 13px }
+table.defs th, table.defs td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top }
+table.defs thead th { background: var(--sunken); color: var(--muted); font-size: 11.5px; font-weight: 600 }
+table.defs tbody th { font: 500 12.5px var(--mono); white-space: nowrap; width: 1%; color: var(--ink) }
+table.defs tbody tr:last-child > * { border-bottom: 0 }
+.departure { padding: 8px 10px; border-left: 3px solid var(--warn); background: var(--warn-soft); border-radius: 0 4px 4px 0 }
+table.res tr.fullrow td { background: var(--accent-soft); font-weight: 600; border-bottom: 2px solid var(--accent) }
+.subhead { font: 600 13px/1.3 var(--body); margin: 0 0 4px }
+.credit { color: var(--muted); font-size: 12.5px; margin: 6px 0 0; max-width: 80ch }
+.credit a, .notes a { color: var(--accent) }
+.example-tag { font: 500 11px var(--mono); color: var(--warn); background: var(--warn-soft); border-radius: 3px; padding: 1px 6px }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0) }
+@media (prefers-reduced-motion: reduce) { .bar > i { transition: none } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Short-Form Finder</h1>
+      <p class="lede">Find the best shortened version of a scale from raw item data or a correlation matrix. Every subset is scored for reliability, part–whole correlation (as reported and corrected for overlap), convergent and discriminant validity, content coverage, and item polarity.</p>
+      <p class="credit">Short-Form Finder extends OASIS, the Optimization App for Selecting Item Subsets (Cortina et al., 2020, <i>Journal of Applied Psychology</i>, <a href="https://doi.org/10.1037/apl0000815" target="_blank" rel="noopener">doi:10.1037/apl0000815</a>).</p>
+    </div>
+    <span id="exampleTag" class="example-tag">Example loaded: 20 conscientiousness items</span>
+  </header>
+
+  <section class="panel" aria-labelledby="h-about">
+    <h2 id="h-about">What the tool does</h2>
+    <div class="notes">
+      <p>A short form is a subset of the items in a full scale. The tool takes the items of your full scale, together with any convergent and discriminant criteria you have, and forms every possible short form whose length falls within the range you set under Search (for example, every subset of 5, 6 or 7 items). It computes the indices in the table below for each short form and ranks the short forms by a weighted score called <strong>Short and Sweet</strong>, so you can see which subsets keep the most reliability and validity with the fewest items.</p>
+      <p><strong>Steps.</strong> (1) Load raw item data (one row per respondent) or a correlation matrix. (2) Mark which variables are items of the full scale and, optionally, choose the criteria, content areas and reverse-scored items. (3) Choose the range of short-form lengths and run the search. (4) Read, sort, filter and export the results. ω<sub>h</sub> takes longer to compute, so it is calculated only when you ask for it, for the rows that pass your filters.</p>
+      <p><strong>How the indices are computed.</strong> Every index is computed from the covariances or correlations among the items, so raw data and the matching correlation matrix give identical results. When SDs are available (raw data, or a matrix with an SD row), the indices refer by default to the sum of raw item scores, as in OASIS; without SDs, or if you choose standardized scoring under <em>Composite scoring</em>, they refer to the sum of standardized scores. With raw data, respondents who are missing any selected variable are dropped (listwise deletion); the status line under Results reports how many complete cases were used. Your data never leave this page; all computing happens in your browser.</p>
+      <p class="departure"><strong>Departure from OASIS.</strong> OASIS reports only the uncorrected part–whole r, which is inflated because the short-form items are also part of the full scale. This tool reports that value computed the same way as in OASIS, so the two can be compared, and adds a second column, <em>r part–whole, corrected</em>, that removes the inflation (Levy, 1967). The corrected value is not part of OASIS. It carries a weight of 0 in Short and Sweet by default, so it changes the ranking only if you give it a weight.</p>
+    </div>
+    <h3 class="subhead">Columns of the results table</h3>
+    <div class="tablewrap">
+      <table class="defs">
+        <thead><tr><th scope="col">Column</th><th scope="col">What it reports</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Full scale</th><td>The first row of the results table, highlighted, reports the same indices for the full scale (every item marked Item), so you can see what each short form gives up. It is a reference, not a candidate: it is not ranked, filtered or counted, and it has no Short and Sweet value. Its part–whole r is 1 by definition, and its corrected part–whole r equals its α. Its ω<sub>h</sub> is computed automatically when the full scale has 5 or more items.</td></tr>
+          <tr><th scope="row">k</th><td>Number of items in the short form.</td></tr>
+          <tr><th scope="row">Items</th><td>The items in the short form, listed by variable name.</td></tr>
+          <tr><th scope="row">α std</th><td>Standardized coefficient alpha, kr̄ / (1 + (k − 1)r̄), where r̄ is the mean inter-item correlation in the short form. It is the reliability of the short form if every item is first converted to z-scores. Always shown.</td></tr>
+          <tr><th scope="row">α raw</th><td>Coefficient alpha for the sum of raw item scores, k/(k − 1) · (1 − Σσ²ᵢ / σ²ₓ), where σ²ᵢ are the item variances and σ²ₓ is the variance of the short-form score. Shown only when SDs are available.</td></tr>
+          <tr><th scope="row">λ₂</th><td>Guttman's (1945) lambda-2, [Σᵢ≠ⱼ σᵢⱼ + √(k/(k − 1) · Σᵢ≠ⱼ σ²ᵢⱼ)] / σ²ₓ, computed in the same metric as the short-form score. Like alpha it is a lower bound to reliability, but it is never smaller than alpha. (OASIS uses the number of respondents in place of the number of items in the k/(k − 1) term, which understates λ₂; this tool uses the number of items.)</td></tr>
+          <tr><th scope="row">ω<sub>h</sub></th><td>Omega-hierarchical: the proportion of short-form score variance due to a general factor common to all of the items. It comes from a Schmid–Leiman solution (minres factoring, oblimin rotation, and a general factor estimated from the correlations among the group factors). Short forms of 5 items use 2 group factors with equal general loadings (√φ); 6 or more items use 3. ω<sub>h</sub> is not computed for fewer than 5 items, because the 2-group-factor model is not identified at 4 items; those rows show —. The column is blank until you click <em>Compute ω<sub>h</sub></em>. A † marks a value that is not uniquely determined: Heywood cases or near-zero correlations between group factors make the value depend on the starting values. Hover over the † to see the reason. Treat flagged values with caution.</td></tr>
+          <tr><th scope="row">r part–whole</th><td>Correlation between the short-form score and the full-scale score. Because the short-form items are also part of the full scale, this correlation is inflated, especially for longer short forms. Computed as in OASIS.</td></tr>
+          <tr><th scope="row">r part–whole, corrected</th><td>Part–whole r corrected for overlap (Levy, 1967). It estimates the correlation between the short form and the full scale if the two were given as separate tests, so that the short form's measurement error no longer appears in both scores. It equals [cov(S, F) − (1 − α)σ²<sub>S</sub>] / (σ<sub>S</sub>σ<sub>F</sub>), where S is the short-form score, F is the full-scale score, and α is the short form's alpha in the metric of its score (raw α for raw-score composites, standardized α otherwise). The correction assumes that item errors are uncorrelated. Because alpha is a lower bound to reliability, the correction tends to be slightly too large, so the corrected value is conservative. It is more comparable across short forms of different lengths than the uncorrected value, and for a "short form" containing every item it equals that scale's alpha. <strong>This column is not part of OASIS.</strong></td></tr>
+          <tr><th scope="row">r convergent</th><td>Correlation between the short-form score and a convergent criterion, a measure with which the short form should correlate strongly. There is one column per convergent criterion, labelled with its name. Shown only when at least one variable has the Convergent role.</td></tr>
+          <tr><th scope="row">r discriminant</th><td>Correlation between the short-form score and a discriminant criterion, a measure with which the short form should correlate weakly. There is one column per discriminant criterion, labelled with its name. The sign is shown as computed; Short and Sweet penalizes the absolute value. Shown only when at least one variable has the Discriminant role.</td></tr>
+          <tr><th scope="row">Area A–E</th><td>Number of items in the short form from each content area. All but the narrowest of constructs have multiple elements. For example, <a href="https://doi.org/10.1037/apl0000202" target="_blank" rel="noopener">Djurdjevic et al. (2017)</a> explain that <em>workplace status</em> has three elements: respect, prominence, and prestige. A measure that omitted one of these areas would be deficient. Assigning each item to its content area lets you see how many items from each area a short form keeps, and <em>Min items per content area</em> can require every area to be represented. Shown only when you assign items to content areas.</td></tr>
+          <tr><th scope="row">Rev.</th><td>Number of items in the short form that you marked as reverse-scored. Shown only when at least one item is marked. The mark is a label only; the tool does not recode items, so reverse-keyed items must be recoded before the data are loaded.</td></tr>
+          <tr><th scope="row">Reliability used</th><td>Appears only when ω<sub>h</sub> is chosen for Short and Sweet. Shows whether this row's Short and Sweet value uses α (short forms below the ω<sub>h</sub> minimum length) or ω<sub>h</sub>, or ω<sub>h</sub> † when the ω<sub>h</sub> is flagged (it is still used).</td></tr>
+          <tr><th scope="row">Short and Sweet</th><td>The ranking score: w<sub>α</sub>·α + w<sub>pw</sub>·part–whole r + w<sub>pwc</sub>·corrected part–whole r + w<sub>c</sub>·mean convergent r − w<sub>d</sub>·mean |discriminant r|. With several criteria of one kind, Short and Sweet uses the mean of their correlations (for discriminant criteria, the mean of the absolute values), so adding criteria does not change how much weight validity carries. α is raw α when SDs are available and standardized α otherwise. Only one reliability index enters Short and Sweet, so reliability is never counted twice: α by default, or ω<sub>h</sub> if you choose it under <em>Reliability index in Short and Sweet</em> (see below). λ₂ is reported for information only. The weights are set under <em>Short and Sweet weights and constraints</em> in the Search section; the defaults are 1, 1, 0, 1 and 1, so corrected part–whole r counts only if you give it a weight. Weight either part–whole r or corrected part–whole r, not both: the two estimate the same correlation, so weighting both counts it twice. To rank by the corrected value, set the part–whole r weight to 0 and the corrected weight to 1. Higher is better. Short and Sweet orders the table, decides which short forms the Top filter keeps, and guides smart search (the faster search used when there are too many subsets to check one by one). It is a ranking aid rather than a psychometric index, so its values are comparable only among short forms from the same run with the same weights.<br><br><strong>Ranking by ω<sub>h</sub>.</strong> If you choose ω<sub>h</sub>, it replaces α in Short and Sweet for short forms of at least the length you set (5 items or more, the shortest length at which the factor model behind ω<sub>h</sub> is identified); shorter forms keep α. Computing ω<sub>h</sub> for every subset would take far too long, so the tool first ranks all subsets by the α-based Short and Sweet, takes the top N of each eligible length (you choose N), computes ω<sub>h</sub> for those, and re-ranks them by the ω<sub>h</sub>-based Short and Sweet. Subsets outside that shortlist are dropped for those lengths. Flagged (†) ω<sub>h</sub> values are used as computed, so treat the ranking of flagged rows with caution. The <em>Reliability used</em> column shows which index each row's Short and Sweet value is based on. Because α is usually well above ω<sub>h</sub>, Short and Sweet values of lengths that use α and of lengths that use ω<sub>h</sub> are not comparable; compare short forms within a length.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="grid">
+    <div class="rail">
+      <section class="panel" aria-labelledby="h-data">
+        <h2 id="h-data"><span class="step">1</span>Data</h2>
+        <div class="seg" role="group" aria-label="Input type">
+          <button type="button" id="srcRaw" aria-pressed="true">Raw item data</button>
+          <button type="button" id="srcMat" aria-pressed="false">Correlation matrix</button>
+        </div>
+        <p class="hint" id="srcHint">CSV with one row per respondent and one column per variable. Blank or NA cells count as missing; incomplete cases are dropped (listwise).</p>
+        <div class="row">
+          <label class="field">CSV file<input type="file" id="file" accept=".csv,.txt,text/csv"></label>
+          <button type="button" id="loadExample">Load example</button>
+        </div>
+        <details>
+          <summary>Or paste CSV text</summary>
+          <textarea id="paste" spellcheck="false" aria-label="Paste CSV text"></textarea>
+          <div class="row"><button type="button" id="usePaste">Use pasted text</button></div>
+        </details>
+        <p class="hint" id="dataInfo"></p>
+      </section>
+
+      <section class="panel" aria-labelledby="h-vars">
+        <h2 id="h-vars"><span class="step">2</span>Variables</h2>
+        <p class="hint">Set the role of every item in the full scale to Item, and give the Convergent or Discriminant role to any criterion variables (as many as you like). Content areas and reverse-scored flags are optional; they add count columns and can be used as constraints. <strong>The tool does not reverse-score items.</strong> Recode reverse-keyed items in your data before loading them (e.g., on a 1–5 scale, new score = 6 − old score). Checking Rev. only marks an item so that the tool can count reverse-scored items in each short form and, if you wish, limit that number.</p>
+        <div class="row">
+          <button type="button" id="allItems" title="Set every numeric variable to Item, except any already set to Convergent or Discriminant">Mark all as items</button>
+          <button type="button" id="noItems" title="Set every variable to Ignore">Clear all roles</button>
+        </div>
+        <div class="vars"><table><thead><tr><th>Variable</th><th>Role</th><th>Content area</th><th title="Reverse-scored item (a label only; the tool does not recode it)">Rev.</th></tr></thead><tbody id="varBody"></tbody></table></div>
+      </section>
+
+      <section class="panel" aria-labelledby="h-set">
+        <h2 id="h-set"><span class="step">3</span>Search</h2>
+        <div class="row">
+          <label class="field">Min items<input type="number" id="kmin" min="2" value="5"></label>
+          <label class="field">Max items<input type="number" id="kmax" min="2" value="7"></label>
+          <label class="field">Search method
+            <select id="mode"><option value="auto">Automatic</option><option value="exhaustive">Check every subset</option><option value="heuristic">Smart search</option></select>
+          </label>
+        </div>
+        <p class="hint"><strong>Automatic</strong> (the default) checks every subset when there are up to 1,000,000 of them and uses smart search otherwise. <strong>Check every subset</strong> evaluates every possible short form between the minimum and maximum lengths, so it is guaranteed to find the best ones but can be slow for long scales. <strong>Smart search</strong> starts from many random short forms and keeps swapping items to raise Short and Sweet; it is much faster but may miss some good subsets.</p>
+        <p class="hint" id="countHint"></p>
+        <label class="field">Composite scoring
+          <select id="scoring"><option value="raw">Unit-weighted raw scores (needs SDs)</option><option value="std">Standardized items</option></select>
+        </label>
+        <details>
+          <summary>Short and Sweet weights and constraints</summary>
+          <p class="hint">Short and Sweet orders results and guides smart search: weighted α + part–whole r + corrected part–whole r + mean convergent r − mean |discriminant r|. Set a weight to 0 to ignore that index. Only one reliability index is used: α, or ω<sub>h</sub> if you choose it below. λ₂ is reported but is not part of Short and Sweet. Give a weight to part–whole r <em>or</em> to corrected part–whole r, not both: they measure the same thing, so weighting both counts that one property twice.</p>
+          <div class="weights">
+            <label class="field">α<input type="number" id="wA" step="0.1" value="1"></label>
+            <label class="field">Part–whole r<input type="number" id="wPW" step="0.1" value="1"></label>
+            <label class="field">Corrected part–whole r<input type="number" id="wPWC" step="0.1" value="0"></label>
+            <label class="field">Mean convergent r<input type="number" id="wC" step="0.1" value="1"></label>
+            <label class="field">Mean |discriminant r|<input type="number" id="wD" step="0.1" value="1"></label>
+          </div>
+          <div class="row">
+            <label class="field">Reliability index in Short and Sweet
+              <select id="relIdx"><option value="alpha">α (all lengths)</option><option value="omega">ωh (α for shorter forms)</option></select>
+            </label>
+            <label class="field">ω<sub>h</sub> from (items)<input type="number" id="omegaMinK" min="5" value="5"></label>
+            <label class="field">Shortlist per length<input type="number" id="omegaN" min="1" value="200"></label>
+          </div>
+          <p class="hint">With ω<sub>h</sub> chosen, ω<sub>h</sub> replaces α (with the α weight) for short forms of at least the length set here; 5 is the minimum because the 2-group-factor model is not identified at 4 items. The tool ranks every subset by the α-based Short and Sweet first, computes ω<sub>h</sub> for the top <em>Shortlist per length</em> of each eligible length, and re-ranks those by ω<sub>h</sub>. Each ω<sub>h</sub> takes roughly 10–40 ms, so a shortlist of 200 adds a few seconds per length. Flagged (†) ω<sub>h</sub> values are used as computed; the † stays in the table.</p>
+          <div class="row">
+            <label class="field">Min items per content area<input type="number" id="minCat" min="0" value="0"></label>
+            <label class="field">Max reverse-scored items<input type="number" id="maxRev" min="0" placeholder="any"></label>
+          </div>
+          <div class="row">
+            <label class="field">Smart search restarts per size<input type="number" id="restarts" min="5" value="150"></label>
+            <label class="field">Subsets kept per size<input type="number" id="keep" min="10" value="500"></label>
+          </div>
+        </details>
+        <div class="row"><button type="button" class="primary" id="run">Find short forms</button><button type="button" id="cancel" hidden>Stop</button></div>
+      </section>
+    </div>
+
+    <div class="rail">
+      <section class="panel" aria-labelledby="h-res">
+        <h2 id="h-res"><span class="step">4</span>Results</h2>
+        <div class="status" id="status"><span>Not run yet.</span></div>
+        <div class="bar" aria-hidden="true"><i id="progress"></i></div>
+        <div id="msgs"></div>
+        <div>
+          <h3 class="subhead">Filter results (optional)</h3>
+          <p class="hint">Narrow the table to short forms that meet these criteria; blank boxes are ignored. By default the table shows the 10 short forms of each length with the highest Short and Sweet; clear the Top box to see every subset. Min ω<sub>h</sub> keeps only rows whose ω<sub>h</sub> has been computed. The ω<sub>h</sub> and export buttons below apply to the filtered rows.</p>
+        </div>
+        <div class="filters">
+          <label class="field">Top by Short and Sweet<input type="number" id="fTop" min="1" step="1" value="10" placeholder="all"></label>
+          <label class="field">Top counted
+            <select id="fTopScope"><option value="k">for each length</option><option value="all">overall</option></select>
+          </label>
+          <label class="field">Items k<input type="text" id="fK" placeholder="e.g. 6 or 5-7"></label>
+          <label class="field">Min α<input type="number" id="fA" step="0.01"></label>
+          <label class="field"><span>Min ω<sub>h</sub></span><input type="number" id="fW" step="0.01"></label>
+          <label class="field">Min part–whole r<input type="number" id="fPW" step="0.01"></label>
+          <label class="field">Min convergent r (each)<input type="number" id="fC" step="0.01"></label>
+          <label class="field">Max |discriminant r| (each)<input type="number" id="fD" step="0.01"></label>
+          <label class="field">Must include<input type="text" id="fInc" placeholder="item names"></label>
+          <label class="field">Must exclude<input type="text" id="fExc" placeholder="item names"></label>
+        </div>
+        <div class="row">
+          <button type="button" id="omegaBtn">Compute ω<sub>h</sub> for filtered rows</button>
+          <label class="field">Up to<input type="number" id="omegaCap" min="1" value="1000"></label>
+          <button type="button" id="exportF">Export filtered CSV</button>
+          <button type="button" id="exportA">Export all CSV</button>
+        </div>
+        <p class="hint">Click any column heading to sort the short forms by that column. Exported CSV files contain the same columns plus <code>omega_flag</code>, which gives the reason for any † mark.</p>
+        <div class="tablewrap"><table class="res"><thead id="resHead"></thead><tbody id="resBody"></tbody></table></div>
+        <div class="pager"><span id="pageInfo"></span><span class="row"><button type="button" id="prev">Previous</button><button type="button" id="next">Next</button></span></div>
+      </section>
+
+    </div>
+  </div>
+</div>
+
+<script>
+/* ===== Scale-shortening computational core (no DOM) ===== */
+const Core = (() => {
+  // ---------- CSV ----------
+  function parseCSV(text) {
+    const rows = []; let row = [], field = '', q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) {
+        if (c === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else q = false; }
+        else field += c;
+      } else if (c === '"') q = true;
+      else if (c === ',' || c === '\t' || c === ';') { row.push(field); field = ''; }
+      else if (c === '\n' || c === '\r') {
+        if (c === '\r' && text[i + 1] === '\n') i++;
+        row.push(field); field = '';
+        if (row.some(v => v.trim() !== '')) rows.push(row);
+        row = [];
+      } else field += c;
+    }
+    row.push(field); if (row.some(v => v.trim() !== '')) rows.push(row);
+    return rows.map(r => r.map(v => v.trim()));
+  }
+  const num = v => {
+    if (v === undefined || v === null) return NaN;
+    const s = String(v).trim();
+    if (s === '' || /^(na|nan|null|\.|-)$/i.test(s)) return NaN;
+    const x = Number(s); return Number.isFinite(x) ? x : NaN;
+  };
+
+  // Raw data -> listwise covariance/correlation for the chosen columns
+  function statsFromRaw(cols) {
+    const p = cols.length, N = cols[0].length;
+    const keep = [];
+    for (let r = 0; r < N; r++) { let ok = true; for (let j = 0; j < p; j++) if (!Number.isFinite(cols[j][r])) { ok = false; break; } if (ok) keep.push(r); }
+    const n = keep.length;
+    if (n < 3) throw new Error('Fewer than 3 complete cases remain after listwise deletion.');
+    const mean = cols.map(c => keep.reduce((s, r) => s + c[r], 0) / n);
+    const cov = Array.from({ length: p }, () => new Float64Array(p));
+    for (let a = 0; a < p; a++) for (let b = a; b < p; b++) {
+      let s = 0; for (const r of keep) s += (cols[a][r] - mean[a]) * (cols[b][r] - mean[b]);
+      cov[a][b] = cov[b][a] = s / (n - 1);
+    }
+    const sd = cov.map((row, i) => Math.sqrt(row[i]));
+    if (sd.some(s => !(s > 0))) throw new Error('A selected variable has zero variance in the complete cases.');
+    const cor = cov.map((row, a) => Float64Array.from(row, (v, b) => v / (sd[a] * sd[b])));
+    return { n, nTotal: N, cov, cor, sd };
+  }
+
+  function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
+  // ---------- small linear algebra ----------
+  function jacobiEigen(Ain) {
+    const n = Ain.length, A = Ain.map(r => Float64Array.from(r));
+    const V = Array.from({ length: n }, (_, i) => { const r = new Float64Array(n); r[i] = 1; return r; });
+    for (let sweep = 0; sweep < 100; sweep++) {
+      let off = 0; for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) off += A[i][j] * A[i][j];
+      if (off < 1e-22) break;
+      for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) {
+        const apq = A[p][q]; if (Math.abs(apq) < 1e-300) continue;
+        const theta = (A[q][q] - A[p][p]) / (2 * apq);
+        const t = Math.sign(theta || 1) / (Math.abs(theta) + Math.sqrt(theta * theta + 1));
+        const c = 1 / Math.sqrt(t * t + 1), s = t * c;
+        for (let k = 0; k < n; k++) { const akp = A[k][p], akq = A[k][q]; A[k][p] = c * akp - s * akq; A[k][q] = s * akp + c * akq; }
+        for (let k = 0; k < n; k++) { const apk = A[p][k], aqk = A[q][k]; A[p][k] = c * apk - s * aqk; A[q][k] = s * apk + c * aqk; }
+        for (let k = 0; k < n; k++) { const vkp = V[k][p], vkq = V[k][q]; V[k][p] = c * vkp - s * vkq; V[k][q] = s * vkp + c * vkq; }
+      }
+    }
+    const vals = A.map((r, i) => r[i]);
+    const order = vals.map((v, i) => i).sort((a, b) => vals[b] - vals[a]);
+    return { values: order.map(i => vals[i]), vectors: V.map(r => order.map(i => r[i])) };
+  }
+  function inverse(M) {
+    const n = M.length, A = M.map((r, i) => { const x = new Float64Array(2 * n); x.set(r); x[n + i] = 1; return x; });
+    for (let c = 0; c < n; c++) {
+      let piv = c; for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r;
+      if (Math.abs(A[piv][c]) < 1e-12) return null;
+      [A[c], A[piv]] = [A[piv], A[c]];
+      const d = A[c][c]; for (let k = 0; k < 2 * n; k++) A[c][k] /= d;
+      for (let r = 0; r < n; r++) if (r !== c) { const f = A[r][c]; if (f) for (let k = 0; k < 2 * n; k++) A[r][k] -= f * A[c][k]; }
+    }
+    return A.map(r => r.slice(n));
+  }
+  const matMul = (A, B) => A.map(r => { const out = new Float64Array(B[0].length); for (let k = 0; k < r.length; k++) { const a = r[k]; if (a) for (let j = 0; j < out.length; j++) out[j] += a * B[k][j]; } return out; });
+  const transpose = A => Array.from({ length: A[0].length }, (_, j) => Float64Array.from(A, r => r[j]));
+
+  // ---------- omega-hierarchical (Schmid-Leiman, minres + oblimin) ----------
+  // minres/ULS: minimize squared residuals over uniquenesses psi in [.005, 1] (psych's bounds).
+  // Projected gradient with Barzilai-Borwein steps and the closed-form gradient;
+  // several starting points, keep the best fit.
+  // ULS fit for given uniquenesses: loadings from the top nf eigenpairs of R - diag(psi);
+  // F = sum of squared residuals; dF/dpsi_i = -2 * residual_ii (closed form)
+  function minresFit(R, nf, psi) {
+    const p = R.length;
+    const S = R.map((r, i) => { const x = Float64Array.from(r); x[i] = 1 - psi[i]; return x; });
+    const e = jacobiEigen(S);
+    const L = R.map((_, i) => { const x = new Float64Array(nf); for (let f = 0; f < nf; f++) x[f] = e.vectors[i][f] * Math.sqrt(Math.max(e.values[f], 0)); return x; });
+    let f = 0, off = 0; const g = new Float64Array(p);
+    for (let i = 0; i < p; i++) for (let j = 0; j <= i; j++) {
+      let m = 0; for (let q = 0; q < nf; q++) m += L[i][q] * L[j][q];
+      const d = S[i][j] - m;
+      if (i === j) { f += d * d; g[i] = -2 * d; } else { f += 2 * d * d; off += d * d; }
+    }
+    return { f, off, g, L };
+  }
+  function minresFrom(R, nf, psi0) {
+    const p = R.length, lo = 0.005, hi = 1, clip = x => Math.min(hi, Math.max(lo, x));
+    let psi = Float64Array.from(psi0, clip), cur = minresFit(R, nf, psi), step = 0.5, prevPsi = null, prevG = null;
+    for (let it = 0; it < 400; it++) {
+      const g = cur.g;
+      if (prevPsi) { let sy = 0, ss = 0; for (let i = 0; i < p; i++) { const sv = psi[i] - prevPsi[i], yv = g[i] - prevG[i]; sy += sv * yv; ss += sv * sv; } step = sy > 1e-20 ? Math.min(100, Math.max(1e-8, ss / sy)) : 0.5; }
+      let next = null;
+      for (let bt = 0; bt < 40; bt++) {
+        const np = Float64Array.from(psi, (x, i) => clip(x - step * g[i]));
+        const cand = minresFit(R, nf, np);
+        if (cand.f < cur.f) { next = { np, cand }; break; }
+        step /= 2;
+      }
+      if (!next) break;
+      prevPsi = psi; prevG = g; psi = next.np;
+      cur = next.cand;
+      let pg = 0; for (let i = 0; i < p; i++) pg = Math.max(pg, Math.abs(clip(psi[i] - cur.g[i]) - psi[i]));
+      if (pg < 1e-8) break;
+    }
+    cur.psi = psi; return cur;
+  }
+  function minres(R, nf) {
+    const p = R.length, inv = inverse(R);
+    const smc = R.map((r, i) => (inv && inv[i][i] > 1 ? 1 - 1 / inv[i][i] : 0.5));
+    const starts = [smc.map(h => 1 - h), smc.map(() => 0.5)];
+    let best = null;
+    for (const s of starts) { const r = minresFrom(R, nf, s); if (!best || r.f < best.f - 1e-12) best = r; }
+    best.L.psi = best.psi;
+    return best.L;
+  }
+  function vgqOblimin(L) {
+    const k = L[0].length, Gq = [], rowSq = L.map(r => r.reduce((s, v) => s + v * v, 0)); let f = 0;
+    for (let i = 0; i < L.length; i++) { const g = new Float64Array(k); for (let j = 0; j < k; j++) { const x = rowSq[i] - L[i][j] * L[i][j]; g[j] = L[i][j] * x; f += L[i][j] * L[i][j] * x; } Gq.push(g); }
+    return { Gq, f: f / 4 };
+  }
+  function oblimin1(A, T0, eps = 1e-6, maxit = 1000) { // port of GPArotation::GPFoblq, gam = 0, no normalization
+    const k = A[0].length;
+    let T = T0;
+    let al = 1, L = matMul(A, transpose(inverse(T))), v = vgqOblimin(L), f = v.f;
+    let G = transpose(matMul(matMul(transpose(L), v.Gq), inverse(T))).map(r => r.map(x => -x));
+    let Tt = T, Lt = L, vt = v;
+    for (let it = 0; it <= maxit; it++) {
+      const colTG = Array.from({ length: k }, (_, j) => { let s = 0; for (let i = 0; i < k; i++) s += T[i][j] * G[i][j]; return s; });
+      const Gp = G.map((r, i) => Float64Array.from(r, (x, j) => x - T[i][j] * colTG[j]));
+      let s = 0; for (const r of Gp) for (const x of r) s += x * x; s = Math.sqrt(s);
+      if (s < eps) break;
+      al *= 2;
+      for (let i = 0; i <= 10; i++) {
+        const X = T.map((r, a) => Float64Array.from(r, (x, b) => x - al * Gp[a][b]));
+        const vv = Array.from({ length: k }, (_, j) => { let q = 0; for (let a = 0; a < k; a++) q += X[a][j] * X[a][j]; return 1 / Math.sqrt(q); });
+        Tt = X.map(r => Float64Array.from(r, (x, j) => x * vv[j]));
+        const Ti = inverse(Tt); if (!Ti) break;
+        Lt = matMul(A, transpose(Ti)); vt = vgqOblimin(Lt);
+        if (f - vt.f > 0.5 * s * s * al) break;
+        al /= 2;
+      }
+      T = Tt; f = vt.f; L = Lt;
+      G = transpose(matMul(matMul(transpose(L), vt.Gq), inverse(Tt))).map(r => r.map(x => -x));
+    }
+    const Phi = matMul(transpose(T), T);
+    return { L, Phi, f };
+  }
+  // several starting rotations (identity + fixed pseudo-random ones); keep the lowest criterion
+  function oblimin(A) {
+    const k = A[0].length, rand = rng(987654321);
+    let best = null;
+    for (let s = 0; s < 5; s++) {
+      let T = Array.from({ length: k }, (_, i) => Float64Array.from({ length: k }, (_, j) => (s === 0 ? (i === j ? 1 : 0) : rand() * 2 - 1)));
+      const cn = Array.from({ length: k }, (_, j) => Math.sqrt(T.reduce((q, r) => q + r[j] * r[j], 0)));
+      T = T.map(r => Float64Array.from(r, (x, j) => x / cn[j]));
+      if (!inverse(T)) continue;
+      const r = oblimin1(A, T);
+      if (!best || r.f < best.f - 1e-10) best = r;
+    }
+    return best;
+  }
+  // nf group factors; 2 factors -> equal general loadings sqrt(phi12) (psych's "equal" option).
+  // Returns { value, unstable, reason }: unstable flags solutions that are not uniquely determined.
+  function omegaH(R, nf) {
+    const p = R.length;
+    const A = minres(R, nf);
+    const reasons = [];
+    const dof = ((p - nf) ** 2 - (p + nf)) / 2;
+    if (dof < 0) reasons.push('model not identified (' + p + ' items, ' + nf + ' group factors)');
+    if (A.psi && A.psi.some(x => x <= 0.0051)) reasons.push('Heywood case in the factor solution');
+    const { L: L0, Phi: P0 } = oblimin(A);
+    const sg = Array.from({ length: nf }, (_, j) => (L0.reduce((s, r) => s + r[j], 0) < 0 ? -1 : 1));
+    const L = L0.map(r => r.map((x, j) => x * sg[j]));
+    const Phi = P0.map((r, a) => r.map((x, b) => x * sg[a] * sg[b]));
+    let gl;
+    if (nf === 2) {
+      if (Phi[0][1] <= 0) reasons.push('group factors do not correlate positively');
+      const v = Math.sqrt(Math.max(Phi[0][1], 0)); gl = [v, v];
+    } else {
+      let minPhi = 1; for (let a = 0; a < nf; a++) for (let b = a + 1; b < nf; b++) minPhi = Math.min(minPhi, Phi[a][b]);
+      if (minPhi < 0.05) reasons.push('a group-factor correlation is near zero or negative');
+      const Lg = minres(Phi, 1); const l = Lg.map(r => r[0]); const s = l.reduce((a, b) => a + b, 0) < 0 ? -1 : 1; gl = l.map(x => x * s);
+      if (Lg.psi && Lg.psi.some(x => x <= 0.0051)) reasons.push('Heywood case in the general-factor solution');
+    }
+    const g = L.map(r => r.reduce((s, x, j) => s + x * gl[j], 0));
+    let tot = 0; for (const r of R) for (const x of r) tot += x;
+    const sumg = g.reduce((a, b) => a + b, 0);
+    return { value: (sumg * sumg) / tot, unstable: reasons.length > 0, reason: reasons.join('; ') };
+  }
+  const omegaFactors = k => (k >= 6 ? 3 : k >= 5 ? 2 : 0); // no omega-h below 5 items (2-factor model not identified at 4)
+
+  // ---------- model ----------
+  // opts: { cor (p x p over all vars), sd (array|null), items: [idx], conv: idx | [idx] | null, disc: idx | [idx] | null,
+  //         rawComposites: bool, content: [label|null per item], reverse: [bool per item] }
+  function buildModel(o) {
+    const n = o.items.length, raw = !!(o.sd && o.rawComposites);
+    const sd = o.sd ? o.items.map(i => o.sd[i]) : null;
+    const R = o.items.map(a => Float64Array.from(o.items, b => o.cor[a][b]));
+    const M = raw ? R.map((r, a) => r.map((x, b) => x * sd[a] * sd[b])) : R;
+    const M2 = M.map(r => r.map(x => x * x));
+    const rowF = M.map(r => r.reduce((s, x) => s + x, 0));
+    const sumF = rowF.reduce((s, x) => s + x, 0);
+    const crit = idx => Float64Array.from(o.items, (it, a) => o.cor[it][idx] * (raw ? sd[a] : 1));
+    const list = x => (x == null ? [] : Array.isArray(x) ? x : [x]);
+    const convs = list(o.conv).map(crit), discs = list(o.disc).map(crit);
+    const cats = [...new Set((o.content || []).filter(Boolean))];
+    return {
+      n, raw, hasSD: !!sd, sd, R, M, M2, rowF, sumF, convs, discs, names: o.names || o.items.map((_, i) => 'item' + (i + 1)),
+      cats, catOf: (o.content || []).map(c => (c ? cats.indexOf(c) : -1)), reverse: (o.reverse || []).map(Boolean),
+      varSD2: sd ? sd.map(s => s * s) : null,
+    };
+  }
+
+  // metrics from accumulated sums
+  function finish(m, S, acc) {
+    const k = S.length, { sR, sM, sM2off, trM, A, cC, cD } = acc;
+    const out = { k, S: S.slice() };
+    out.std_alpha = (k / (k - 1)) * (1 - k / sR);
+    if (m.hasSD) {
+      // raw alpha always uses the raw covariance metric
+      let tr = 0, tot = 0;
+      if (m.raw) { tr = trM; tot = sM; }
+      else { for (const a of S) { tr += m.varSD2[a]; for (const b of S) tot += m.R[a][b] * m.sd[a] * m.sd[b]; } }
+      out.raw_alpha = (k / (k - 1)) * (1 - tr / tot);
+    }
+    const off = sM - trM;
+    out.lambda2 = (off + Math.sqrt((k / (k - 1)) * sM2off)) / sM;
+    out.r_part_whole = A / Math.sqrt(sM * m.sumF);
+    // Overlap-corrected part-whole r (Levy, 1967): remove the short form's error variance,
+    // estimated as (1 - alpha) * var(short form), from cov(short form, full scale). alpha is in the
+    // composite's own metric (raw alpha for raw composites, standardized alpha otherwise).
+    const alphaC = (k / (k - 1)) * (1 - trM / sM);
+    out.r_part_whole_c = (A - (1 - alphaC) * sM) / Math.sqrt(sM * m.sumF);
+    // one correlation per criterion (arrays, in the order the criteria were given)
+    if (m.convs.length) out.conv = Array.from(cC, x => x / Math.sqrt(sM));
+    if (m.discs.length) out.disc = Array.from(cD, x => x / Math.sqrt(sM));
+    if (m.cats.length) { out.cat = new Array(m.cats.length).fill(0); for (const a of S) if (m.catOf[a] >= 0) out.cat[m.catOf[a]]++; }
+    if (m.reverse.some(Boolean)) { out.rev = 0; for (const a of S) if (m.reverse[a]) out.rev++; }
+    return out;
+  }
+  // criterion correlation denominators: with raw composites, item-criterion entries are cov/sd_y,
+  // so sum/sqrt(var(composite)) is already r. With standardized composites, entries are r_iy.
+
+  function evaluate(m, S) {
+    let sR = 0, sM = 0, sM2off = 0, trM = 0, A = 0;
+    const cC = new Float64Array(m.convs.length), cD = new Float64Array(m.discs.length);
+    for (const a of S) {
+      trM += m.M[a][a]; A += m.rowF[a];
+      for (let q = 0; q < cC.length; q++) cC[q] += m.convs[q][a];
+      for (let q = 0; q < cD.length; q++) cD[q] += m.discs[q][a];
+      for (const b of S) { sR += m.R[a][b]; sM += m.M[a][b]; if (a !== b) sM2off += m.M2[a][b]; }
+    }
+    return finish(m, S, { sR, sM, sM2off, trM, A, cC, cD });
+  }
+
+  function countSubsets(n, kmin, kmax) { let t = 0; for (let k = kmin; k <= kmax; k++) { let c = 1; for (let i = 0; i < k; i++) c = (c * (n - i)) / (i + 1); t += c; } return Math.round(t); }
+
+  // Exhaustive enumeration with incremental sums. onResult(res) for each subset in [kmin,kmax].
+  function* exhaustive(m, kmin, kmax) {
+    const n = m.n, S = [];
+    const accR = new Float64Array(n), accM = new Float64Array(n), accM2 = new Float64Array(n);
+    const st = { sR: 0, sM: 0, sM2off: 0, trM: 0, A: 0, cC: new Float64Array(m.convs.length), cD: new Float64Array(m.discs.length) };
+    const stack = [];
+    function add(j) {
+      stack.push({ ...st, cC: st.cC.slice(), cD: st.cD.slice() });
+      st.sR += 2 * accR[j] + m.R[j][j]; st.sM += 2 * accM[j] + m.M[j][j]; st.sM2off += 2 * accM2[j];
+      st.trM += m.M[j][j]; st.A += m.rowF[j];
+      for (let q = 0; q < st.cC.length; q++) st.cC[q] += m.convs[q][j];
+      for (let q = 0; q < st.cD.length; q++) st.cD[q] += m.discs[q][j];
+      for (let l = 0; l < n; l++) { accR[l] += m.R[j][l]; accM[l] += m.M[j][l]; accM2[l] += m.M2[j][l]; }
+      S.push(j);
+    }
+    function remove() {
+      const j = S.pop(); Object.assign(st, stack.pop());
+      for (let l = 0; l < n; l++) { accR[l] -= m.R[j][l]; accM[l] -= m.M[j][l]; accM2[l] -= m.M2[j][l]; }
+    }
+    // iterative DFS
+    const next = [0];
+    while (next.length) {
+      const depth = S.length, j = next[next.length - 1];
+      if (j >= n || depth >= kmax || n - j < (kmin - depth > 0 ? kmin - depth : 0)) {
+        next.pop(); if (S.length) remove(); if (next.length) next[next.length - 1]++; continue;
+      }
+      add(j);
+      if (S.length >= kmin && S.length >= 2) yield finish(m, S, st);
+      next.push(j + 1);
+    }
+  }
+
+  // ---------- optional composite score ----------
+  // w: { alpha, partWhole, partWholeC, conv, disc } ; uses the mean convergent r and the mean |discriminant r| across criteria
+  const meanOf = a => a.reduce((x, y) => x + y, 0) / a.length;
+  function score(m, r, w) {
+    let s = 0;
+    // w.useOmega: use this subset's omega-h in place of alpha (the page sets it per subset)
+    const a = w.useOmega ? r.omega : (m.hasSD ? r.raw_alpha : r.std_alpha);
+    if (w.alpha) s += w.alpha * a;
+    if (w.partWhole) s += w.partWhole * r.r_part_whole;
+    if (w.partWholeC) s += w.partWholeC * r.r_part_whole_c;
+    if (w.conv && r.conv && r.conv.length) s += w.conv * meanOf(r.conv);
+    if (w.disc && r.disc && r.disc.length) s -= w.disc * meanOf(r.disc.map(Math.abs));
+    return s;
+  }
+  function feasible(m, r, c) {
+    if (c.minPerCat && r.cat) for (const x of r.cat) if (x < c.minPerCat) return false;
+    if (c.maxRev != null && c.maxRev !== '' && r.rev !== undefined && r.rev > c.maxRev) return false;
+    return true;
+  }
+
+  // ---------- heuristic search: iterated local search (best-improvement swaps, random restarts) ----------
+  function* heuristic(m, kmin, kmax, w, cons, { restarts = 200, keep = 400, seed = 12345 } = {}) {
+    const n = m.n, rand = rng(seed);
+    for (let k = Math.max(2, kmin); k <= Math.min(kmax, n); k++) {
+      const pool = new Map();
+      const consider = (S) => {
+        const key = S.slice().sort((a, b) => a - b).join(',');
+        if (pool.has(key)) return pool.get(key).score;
+        const r = evaluate(m, S.slice().sort((a, b) => a - b));
+        r.score = feasible(m, r, cons) ? score(m, r, w) : -Infinity;
+        pool.set(key, r);
+        if (pool.size > keep * 6) prune();
+        return r.score;
+      };
+      const prune = () => { const arr = [...pool.entries()].sort((a, b) => b[1].score - a[1].score).slice(0, keep * 2); pool.clear(); for (const [kk, v] of arr) pool.set(kk, v); };
+      for (let rs = 0; rs < restarts; rs++) {
+        // random start
+        const idx = [...Array(n).keys()];
+        for (let i = n - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
+        let S = idx.slice(0, k), cur = consider(S);
+        for (let step = 0; step < 200; step++) {
+          let best = cur, bi = -1, bo = -1;
+          const inS = new Set(S);
+          for (let i = 0; i < k; i++) for (let o = 0; o < n; o++) {
+            if (inS.has(o)) continue;
+            const T = S.slice(); T[i] = o; const sc = consider(T);
+            if (sc > best + 1e-12) { best = sc; bi = i; bo = o; }
+          }
+          if (bi < 0) break;
+          S[bi] = bo; cur = best;
+        }
+        if (rs % 20 === 19) yield { k, progress: (rs + 1) / restarts };
+      }
+      prune();
+      const out = [...pool.values()].filter(r => r.score > -Infinity).sort((a, b) => b.score - a.score).slice(0, keep);
+      yield { k, done: true, results: out };
+    }
+  }
+
+  return { parseCSV, num, statsFromRaw, jacobiEigen, inverse, minres, oblimin, omegaH, omegaFactors, buildModel, evaluate, exhaustive, countSubsets, score, feasible, heuristic };
+})();
+
+
+</script>
+<script>
+const EXAMPLE_CSV = `cons_v_1,cons_v_2,cons_v_3,cons_v_4,cons_v_5,cons_v_6,cons_v_7,cons_v_8,cons_v_9,cons_v_10,cons_v_11,cons_v_12,cons_v_13,cons_v_14,cons_v_15,cons_v_16,cons_v_17,cons_v_18,cons_v_19,cons_v_20,NEOcons,gse
+5,5,5,5,5,4,5,5,5,5,5,4,5,5,2,5,2,5,4,5,4.230769231,3.9
+4,2,4,3,3,2,4,2,2,2,4,4,3,4,2,3,2,4,4,3,3.538461538,3
+4,2,2,5,2,4,4,4,2,2,1,3,1,2,2,3,2,3,3,3,3.076923077,3
+5,5,5,5,5,5,5,3,3,5,5,5,5,5,5,5,5,5,5,5,5,4
+5,4,5,4,5,4,4,3,4,4,3,4,4,5,3,2,3,5,4,2,4.307692308,3.5
+4,4,3,4,4,4,4,2,3,3,4,5,4,5,2,5,2,4,3,5,4.384615385,2.4
+5,5,5,3,5,5,3,4,1,4,3,3,3,4,3,5,3,4,5,5,4.538461538,3.9
+4,5,5,5,4,5,4,1,3,5,5,4,5,2,5,4,5,1,2,4,4.538461538,3.4
+4,4,5,4,4,4,4,3,4,5,5,5,4,5,3,4,4,5,4,4,4.538461538,3
+4,4,4,4,5,4,4,4,4,4,5,5,5,4,5,4,5,4,4,4,4.615384615,3.3
+3,2,2,2,4,4,4,1,4,5,2,2,2,3,4,4,4,5,3,4,4.307692308,3.1
+4,3,4,4,4,4,4,3,4,4,4,4,4,4,4,4,4,4,4,4,4.153846154,3
+4,4,3,2,5,2,3,4,3,2,1,4,3,5,2,5,2,4,3,4,3.230769231,3
+2,3,4,3,3,2,4,2,4,3,3,4,4,2,4,2,2,2,3,3,3.153846154,2.1
+3,4,3,2,3,4,3,3,4,3,2,3,2,3,2,3,4,3,3,2,2.846153846,2.3
+3,4,3,3,4,3,4,3,3,2,3,3,3,3,1,3,1,3,3,5,4.230769231,4
+4,3,3,4,4,4,4,2,3,2,3,3,4,4,3,2,4,3,3,4,2.846153846,2.4
+4,4,4,4,4,5,3,3,1,NA,5,5,4,5,5,5,5,5,4,5,4.692307692,2.5
+4,4,5,3,4,2,3,3,2,NA,4,4,3,4,3,4,4,2,4,4,4.230769231,3.1
+3,3,2,4,4,5,4,5,3,4,4,3,3,1,2,3,3,2,2,2,3.461538462,3.9
+1,5,5,5,1,5,1,1,5,5,5,1,1,1,5,1,5,5,1,1,3.153846154,1
+4,3,2,3,2,4,3,4,3,3,4,3,4,3,3,2,4,3,4,2,3.076923077,2.4
+5,5,5,5,4,5,4,4,5,5,5,4,4,5,3,4,5,5,4,5,4.923076923,3.9
+4,5,4,5,5,5,4,4,4,4,5,4,2,3,4,2,5,5,2,4,4.25,3.5
+4,4,5,4,5,4,4,3,4,5,4,4,5,4,4,3,3,4,3,2,4.230769231,3.4
+5,3,5,5,5,5,5,4,5,5,5,4,4,4,4,3,3,5,4,4,4.692307692,3.6
+3,4,2,3,2,2,5,3,4,2,3,3,4,3,2,3,3,4,3,4,3,2.4
+5,5,5,5,5,5,5,5,5,5,5,5,5,5,4,5,4,5,5,5,5,4
+5,4,5,5,5,5,1,5,5,5,5,4,5,5,1,5,1,5,5,5,5,4
+4,4,4,4,5,4,4,4,4,4,4,4,4,4,3,4,3,4,4,4,4.461538462,3
+5,2,2,1,5,2,4,4,1,2,2,5,4,5,1,4,2,1,5,4,3,3.5
+5,4,4,3,NA,3,4,4,4,2,4,4,4,4,2,5,2,4,3,3,4,3.1
+5,5,5,5,5,5,5,5,5,5,5,3,4,4,1,2,2,4,3,3,5,4
+4,3,3,1,4,4,5,3,2,2,2,4,3,3,3,2,1,3,4,1,2.769230769,2.9
+5,5,5,5,5,5,5,4,4,4,4,5,5,4,5,5,5,4,4,5,4.923076923,3.9
+4,2,2,3,4,4,4,4,1,2,2,4,4,5,4,4,4,5,5,5,3.923076923,2.2
+5,5,5,5,5,5,5,4,5,5,5,5,5,5,5,5,5,5,5,5,5,4
+4,4,4,4,4,4,4,4,4,4,4,4,4,4,3,3,3,4,4,4,4.384615385,3
+5,4,4,4,5,4,4,4,5,4,4,3,2,4,1,3,1,2,3,4,4.384615385,3.6
+4,3,2,3,4,4,4,2,1,5,1,3,5,2,1,3,1,4,4,4,2.923076923,2.6
+5,5,5,5,5,5,5,5,5,5,5,5,5,5,3,5,3,3,5,5,5,4
+4,1,3,2,4,4,5,4,2,1,4,4,5,3,2,4,1,4,5,3,2.923076923,2.7
+5,5,4,5,5,5,5,4,4,4,5,5,5,5,4,5,4,4,4,5,4.692307692,3.5
+5,5,5,5,5,5,5,5,5,5,5,5,4,5,2,1,2,5,4,1,5,3.9
+5,5,4,5,5,5,4,4,4,5,5,5,4,4,4,3,4,5,4,5,4.769230769,3.7
+4,4,4,5,4,4,4,4,3,4,4,4,4,3,2,3,2,4,4,4,4.307692308,3.2
+2,4,2,3,2,4,1,2,3,3,2,2,3,2,3,2,3,2,4,3,2.692307692,2.2
+4,1,3,4,3,5,2,3,2,4,2,3,1,2,2,5,4,3,1,2,2.846153846,2.2
+2,2,2,2,2,4,2,4,2,2,4,4,4,2,4,4,4,4,3,4,3.846153846,2.9
+5,5,5,5,5,5,5,4,5,5,5,5,5,5,4,4,5,5,5,5,5,3.9
+4,5,4,5,2,5,5,4,1,4,5,4,5,4,4,4,4,5,4,5,4.076923077,3.1
+4,5,4,5,4,4,4,4,1,2,5,4,2,5,5,4,5,5,5,4,3.769230769,2.8
+4,2,2,3,4,2,2,2,2,2,5,4,3,3,2,2,2,3,4,3,2.846153846,2.1
+4,4,2,4,4,5,4,4,4,2,2,4,2,2,2,2,2,4,5,3,4,3
+4,5,4,NA,3,4,4,4,5,5,5,4,5,4,3,4,4,4,4,4,4.461538462,3.6
+4,5,4,5,4,5,3,4,4,4,5,4,4,2,4,4,4,4,4,4,4.153846154,2.9
+4,4,5,5,5,5,4,3,4,5,4,5,4,4,1,3,2,4,4,4,4.846153846,3
+5,5,5,5,5,5,4,4,4,5,3,3,1,3,1,1,1,2,5,3,4.538461538,4
+4,5,5,5,4,4,4,4,4,4,5,4,4,4,5,4,5,4,4,4,4.384615385,3.4
+1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1
+4,1,1,1,5,1,5,5,1,1,1,5,5,5,1,5,1,1,5,5,2.923076923,3.5
+4,5,5,5,4,5,3,2,5,5,5,4,4,4,1,2,2,4,3,3,4.615384615,3.1
+4,4,4,4,4,2,3,3,4,4,4,5,4,4,5,4,5,5,4,4,4.153846154,3
+5,5,5,5,5,5,5,5,5,5,5,3,3,4,4,3,2,4,2,4,4.153846154,4
+5,5,5,5,5,5,5,4,4,5,5,4,4,4,3,3,3,3,4,3,4.769230769,3.2
+5,5,5,5,5,5,5,5,5,5,5,3,4,5,5,4,5,5,4,4,4.615384615,3.8
+5,2,1,2,5,2,5,4,1,2,1,4,5,5,2,5,2,2,NA,5,2.923076923,3.6
+5,5,5,5,5,5,4,4,5,5,5,5,5,5,4,5,4,5,4,5,4.692307692,2.7
+4,5,5,5,4,5,4,4,4,5,5,4,4,5,5,4,5,5,4,4,4.230769231,2.3
+5,5,5,4,5,5,5,4,4,4,5,5,5,5,4,4,4,5,5,5,4.153846154,3.5
+4,4,4,5,4,5,4,4,5,5,5,4,2,1,5,4,5,5,4,4,4.461538462,3.3
+5,1,2,1,5,2,4,5,2,1,1,5,4,5,5,3,1,5,5,5,3.692307692,3.666666667
+5,5,5,5,5,5,5,5,5,5,5,4,4,4,4,4,4,3,4,5,4.692307692,3.7
+5,5,5,5,5,5,3,4,5,5,5,5,5,5,5,4,5,4,4,3,4.846153846,3.8
+3,4,5,4,4,5,4,4,4,5,4,4,4,5,3,4,4,2,3,2,3.076923077,2.7
+5,5,3,5,5,5,5,5,5,5,5,5,4,5,5,2,3,4,4,4,3.615384615,3.3
+4,1,2,1,4,1,4,4,1,2,1,4,5,4,2,5,2,1,4,5,2.846153846,3.4
+5,5,5,5,5,5,4,3,5,5,5,5,5,5,5,4,5,5,5,5,5,3.9
+5,5,5,5,5,5,5,3,5,5,5,4,4,4,3,2,2,3,2,4,3.615384615,2.7
+4,5,5,4,5,5,4,4,4,4,5,5,5,5,5,5,5,5,5,5,4.692307692,3
+4,3,2,4,2,4,3,2,4,2,3,4,4,4,2,1,4,4,4,3,3.692307692,3
+5,5,5,5,4,5,5,2,5,5,4,4,5,4,2,3,2,4,5,4,4.615384615,3.5
+5,2,1,1,4,1,4,5,2,1,1,4,5,5,1,4,2,2,5,5,3,3.7
+4,5,3,2,3,4,4,4,3,4,2,2,4,4,3,2,3,2,4,2,3,2.5
+4,3,4,4,4,4,4,4,4,4,4,4,4,4,2,4,2,2,4,4,4,3
+5,5,5,5,5,5,4,4,5,5,5,4,4,5,2,3,2,4,5,4,4.769230769,3.7
+4,4,5,3,4,4,4,4,4,4,5,4,4,4,3,3,4,4,4,4,4.461538462,3.5
+5,3,2,5,5,3,3,4,4,3,4,4,4,5,3,4,2,4,5,4,4.153846154,3.5
+5,5,5,5,5,5,5,5,5,5,4,4,5,5,4,4,5,4,5,5,4.923076923,3.9
+5,2,2,3,3,4,4,4,1,4,2,3,2,4,2,2,2,3,4,4,3.923076923,2.3
+3,5,5,5,4,4,2,5,4,5,4,5,5,5,2,3,4,5,5,5,4.307692308,2.7
+5,5,5,5,4,5,4,2,4,4,4,4,4,2,NA,2,2,3,4,2,4.384615385,3.4
+4,3,3,2,3,3,4,4,NA,3,2,3,3,3,2,NA,2,NA,3,4,2.769230769,2.8
+4,4,4,3,3,4,3,2,2,2,1,4,2,2,2,3,3,4,3,3,3.615384615,2.8
+4,4,4,5,4,4,4,3,3,2,4,5,4,4,4,4,4,4,3,4,4.230769231,2.9
+5,5,4,4,4,5,5,5,4,5,5,5,5,5,4,4,4,4,5,5,4.833333333,3.7
+4,3,2,4,4,1,4,4,3,2,4,5,3,4,1,5,2,3,3,4,2.769230769,3.2
+5,5,5,5,5,5,5,5,4,5,5,5,5,5,5,5,5,5,5,5,4.692307692,3.7
+4,1,1,4,4,4,3,4,2,1,4,5,4,4,5,4,5,5,4,5,4.538461538,1.6
+4,5,4,4,4,4,3,4,2,2,4,5,4,4,2,4,5,5,4,3,4.615384615,3.2
+5,4,4,4,4,4,3,4,4,4,4,4,4,5,3,3,3,4,4,4,3.769230769,3.1
+4,4,4,4,4,4,4,4,4,4,3,4,3,4,2,2,2,4,4,4,4,2.9
+5,5,5,5,5,5,5,5,5,5,5,5,5,5,2,5,3,4,5,5,4.923076923,4
+5,5,4,3,5,4,4,5,4,5,5,4,5,4,4,5,5,4,4,4,4.307692308,3.5
+4,5,5,5,5,2,4,4,4,5,5,5,4,5,4,5,2,5,3,3,4.615384615,3.1
+5,5,5,5,5,5,4,2,5,5,5,5,5,5,5,4,5,3,5,4,4.846153846,4
+4,4,2,4,4,4,3,4,3,2,4,2,4,2,3,2,2,1,1,3,3.846153846,2.9
+4,3,2,1,5,2,4,2,3,3,1,4,2,1,4,4,2,1,3,2,3.153846154,3.2
+2,4,3,3,4,2,3,2,4,3,3,4,4,2,4,2,3,3,4,4,3,2.4
+4,5,5,5,4,4,4,3,2,4,5,5,4,3,5,4,5,1,3,4,4.692307692,3.4
+5,5,5,5,5,5,4,2,5,4,5,4,4,4,4,2,2,4,2,4,4.461538462,3.3
+4,4,5,2,4,1,3,4,5,5,5,4,5,4,3,4,4,5,4,5,4.461538462,3.5
+4,2,4,4,4,4,3,3,2,3,4,3,3,2,4,2,3,3,3,2,3.692307692,2.2
+4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,3
+4,4,3,4,3,4,3,3,4,3,4,4,3,3,2,3,2,3,4,3,3.615384615,2.9
+5,3,3,4,5,4,3,1,3,3,4,5,5,4,4,5,4,3,3,4,4.230769231,3.9
+4,4,4,5,5,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4.307692308,3.9
+3,4,3,4,3,3,4,3,4,3,4,2,3,4,2,4,4,4,3,5,2.846153846,2.9
+4,4,3,4,5,5,3,4,4,4,3,3,5,5,4,4,5,4,3,4,3.923076923,2.9
+3,2,4,5,3,5,3,4,5,5,5,5,3,1,3,3,3,3,3,3,3.769230769,2.7
+4,5,5,5,5,5,5,5,5,5,5,3,5,3,3,2,2,4,4,4,4.846153846,3.6
+4,4,2,2,4,4,4,4,4,4,2,4,5,4,4,4,4,3,4,4,3.923076923,2.9
+3,2,3,3,3,3,3,3,3,3,4,4,3,5,3,3,3,5,3,3,3.461538462,2.9
+3,4,4,4,5,3,4,5,3,5,5,4,3,4,4,3,4,2,3,2,3.307692308,2.6
+5,5,5,4,5,4,4,4,5,5,5,4,5,5,3,3,2,4,3,4,4.769230769,3.8
+5,2,1,4,3,2,5,3,1,1,3,1,2,4,3,4,1,4,3,4,3.384615385,2.7
+4,3,4,5,4,5,3,2,4,5,5,4,5,4,4,3,4,4,4,4,4.384615385,2.9
+4,4,5,4,5,5,2,3,3,4,5,5,4,5,4,5,4,5,4,5,4.846153846,3.2
+4,4,4,4,4,4,4,4,4,4,4,5,5,4,2,4,4,4,4,4,3.461538462,3.3
+4,4,4,5,4,5,3,2,3,4,4,4,4,3,2,2,2,2,2,2,3.923076923,3
+4,3,5,4,4,4,4,2,4,3,4,4,4,4,4,3,4,4,3,3,4.384615385,3
+4,4,1,3,4,4,1,1,2,1,1,2,1,4,1,3,2,4,1,1,3.538461538,1.8
+4,5,4,4,4,3,3,5,4,4,5,5,5,4,4,4,3,5,4,5,4.846153846,3.4
+5,5,5,5,4,5,4,5,4,4,5,5,5,5,5,4,5,4,4,4,4.833333333,3
+4,2,2,4,4,4,2,4,2,2,4,5,4,5,5,4,5,5,4,4,4.307692308,1
+2,3,2,3,2,4,2,2,2,4,4,3,4,2,4,3,4,1,4,2,3.307692308,2.5
+4,4,4,4,4,4,5,4,3,4,4,4,2,4,4,3,4,4,4,4,4.076923077,3.2
+3,3,2,1,4,1,4,4,3,3,2,5,5,4,2,3,2,2,5,5,2.923076923,3.6
+3,2,2,2,4,3,3,4,3,3,2,3,NA,NA,3,4,3,3,4,3,3.25,2.7
+5,4,4,4,4,5,4,4,5,4,2,2,2,2,1,2,2,2,4,3,3.923076923,3
+5,5,5,5,5,5,4,5,4,5,5,5,5,5,4,4,4,5,4,4,4.538461538,3
+3,3,3,3,3,3,3,4,3,2,2,4,3,4,3,3,3,4,3,3,3.615384615,3
+4,5,5,5,4,5,3,1,5,5,5,3,3,3,3,4,3,4,3,4,4.615384615,2.8
+2,2,2,4,4,3,4,1,3,2,2,2,3,4,3,4,1,4,2,4,2.846153846,2.4
+5,4,4,5,5,4,4,5,4,4,4,4,4,3,2,4,3,2,4,4,4.846153846,3.9
+5,5,5,5,5,5,4,4,4,5,5,5,5,4,3,4,4,5,4,4,4.846153846,3.5
+4,5,5,5,5,5,4,4,4,4,4,4,4,4,4,4,4,4,4,5,4.615384615,3.9
+5,5,4,5,5,5,4,4,4,5,5,5,5,4,3,4,4,4,3,4,4.692307692,3.4
+4,4,4,4,2,4,3,2,4,4,4,2,2,2,4,2,4,4,2,3,3.153846154,2.3
+4,4,4,4,5,5,4,2,4,4,5,5,5,4,4,4,4,4,4,4,4.230769231,2.9
+4,3,2,2,4,4,2,2,2,3,1,3,1,3,1,2,1,3,3,3,3.923076923,2.4
+4,5,4,5,4,5,4,4,4,4,5,4,4,4,5,5,3,4,4,4,4.615384615,3.5
+5,5,5,5,4,5,4,1,4,5,5,3,5,2,5,4,4,1,2,2,4.692307692,3.8
+5,NA,2,NA,5,2,5,5,2,2,2,5,5,3,2,2,3,2,4,2,4.153846154,3.2
+5,5,5,5,5,4,5,5,4,4,4,5,5,5,4,4,4,5,5,5,4.692307692,3
+5,5,5,5,5,5,4,4,5,5,5,3,4,4,2,3,2,2,5,4,4.692307692,4
+2,2,2,2,2,2,4,2,2,2,2,1,2,2,2,2,2,2,2,2,2.769230769,2.3
+4,3,3,2,3,4,4,3,4,2,3,4,3,4,2,3,3,1,4,3,2.769230769,2.7
+4,3,2,4,4,2,4,2,3,2,2,4,3,4,4,2,3,5,4,4,3.692307692,3.1
+2,1,2,1,4,1,5,4,1,2,2,5,4,4,1,5,2,1,4,4,2.846153846,3.5
+5,4,5,4,4,5,4,5,5,5,5,4,1,4,5,4,5,5,4,5,4.769230769,4
+3,4,4,3,4,3,2,3,2,3,3,2,3,4,3,2,4,3,4,4,2.846153846,2.2
+4,3,5,5,5,4,5,3,5,4,5,5,5,4,4,4,3,2,1,3,4.307692308,3.4
+4,3,3,2,3,3,4,4,3,4,3,3,3,4,3,4,2,3,3,4,2.769230769,2.9
+3,2,2,2,2,2,2,2,2,2,5,3,4,2,1,2,2,2,4,2,2.461538462,2.3
+5,5,5,5,5,5,4,4,5,5,5,5,4,5,4,4,5,4,4,5,4.846153846,3.7
+5,5,5,5,5,5,4,4,5,4,5,5,4,5,3,3,4,5,4,3,4.923076923,3.7
+4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,2,4,4,4,3
+4,3,2,1,4,3,4,3,4,3,2,4,5,4,1,4,2,3,4,4,3,2.9
+5,5,5,5,5,5,4,3,5,5,5,5,5,5,5,5,5,5,5,5,5,3.7
+4,4,3,2,3,3,3,4,3,4,3,4,3,2,2,2,3,3,4,3,3.153846154,2.9
+4,3,2,2,2,4,4,4,2,2,5,4,2,4,4,4,4,4,2,2,3.538461538,3.2
+5,5,4,4,4,4,3,4,4,4,4,3,3,4,4,2,2,3,4,4,3.846153846,3
+4,4,4,5,4,5,4,4,4,4,4,4,4,3,4,4,4,4,3,4,4.615384615,3.6
+4,4,3,4,4,4,3,4,3,4,3,2,4,3,4,3,NA,4,3,4,3.615384615,2.8
+5,5,5,5,5,5,5,5,5,5,5,5,5,5,2,5,2,NA,5,5,5,3.7
+3,2,4,3,2,3,4,3,2,3,4,4,3,2,3,4,4,3,4,3,2.846153846,2.6
+4,4,3,1,4,4,3,5,3,2,4,3,5,4,1,2,2,1,3,4,2.615384615,2.8
+4,5,4,5,5,4,4,4,4,4,5,2,4,5,4,4,3,2,3,4,3.846153846,3.4
+4,5,5,5,5,5,4,4,5,5,5,4,4,5,5,4,5,5,4,4,4.692307692,3
+5,5,5,5,5,5,5,5,5,5,5,5,5,5,2,5,2,5,4,5,4.692307692,4
+4,1,2,3,4,1,4,4,1,2,2,5,4,3,2,5,2,3,4,5,2.692307692,3.5
+4,2,1,2,4,3,4,3,2,1,2,4,5,4,2,4,3,2,5,4,2.923076923,3
+3,2,1,2,3,4,1,2,3,2,1,4,3,2,4,3,2,1,4,3,3.076923077,2.6
+4,5,3,2,5,3,4,4,3,2,4,4,3,4,2,5,4,3,5,4,3.230769231,3.3
+4,3,1,2,5,2,5,4,1,3,2,5,4,5,2,5,2,1,4,5,2.692307692,3.4
+4,4,4,3,3,4,4,3,4,4,3,4,4,4,4,2,2,4,2,2,4,2.7
+4,3,3,2,4,3,4,3,2,2,3,5,4,3,2,3,2,2,3,3,2.923076923,2.5
+4,4,3,4,NA,3,4,4,4,NA,3,5,4,3,2,3,1,3,4,5,3.076923077,3.4
+5,4,5,4,5,5,4,4,2,4,5,3,4,3,4,1,4,3,3,2,3.692307692,4
+5,3,4,4,5,2,4,5,3,3,5,4,5,4,5,4,5,4,3,3,4.153846154,3.7
+4,5,4,2,5,4,4,5,3,4,5,4,4,5,2,5,3,4,4,4,3.769230769,3.2
+4,4,4,4,4,4,4,4,4,5,4,4,4,4,4,5,4,4,4,5,4.923076923,3.4
+5,5,5,5,5,5,4,4,4,4,5,5,5,5,5,5,5,5,5,5,4.846153846,3.9
+4,4,3,1,4,4,3,4,4,3,1,4,5,2,2,3,1,2,2,3,2.769230769,2.5
+4,3,4,3,3,4,4,2,4,3,5,4,4,5,4,2,4,4,3,3,4.538461538,3.1
+4,4,3,3,4,3,4,4,4,4,4,3,3,4,3,4,3,4,3,3,3.769230769,2.9
+4,1,4,3,4,1,3,4,1,2,3,4,5,4,2,5,4,5,3,3,2.923076923,3.2
+4,2,2,3,3,4,3,2,4,2,1,2,2,3,1,2,1,2,2,2,2.846153846,1.7
+4,4,4,5,4,5,4,4,3,4,5,5,5,5,5,4,5,5,5,4,4.538461538,3.4
+4,5,5,5,5,5,5,5,5,4,5,4,4,5,4,4,4,4,4,4,4.461538462,3.2`;
+const $ = id => document.getElementById(id);
+const S = { src: 'raw', table: null, vars: [], results: [], view: [], sort: { key: 'score', dir: -1 }, page: 0, model: null, cancel: false, running: false, cols: [] };
+const PAGE = 50;
+const fmt = (x, d = 3) => (x === undefined || x === null || Number.isNaN(x) ? '' : x.toFixed(d));
+
+// ---------- data loading ----------
+function setSource(src) {
+  S.src = src;
+  $('srcRaw').setAttribute('aria-pressed', src === 'raw');
+  $('srcMat').setAttribute('aria-pressed', src === 'matrix');
+  $('srcHint').textContent = src === 'raw'
+    ? 'CSV with one row per respondent and one column per variable. Blank or NA cells count as missing; incomplete cases are dropped (listwise).'
+    : 'Square correlation matrix with variable names in the first row (and optionally the first column). Add a row named SD for raw-score composites and raw α. A blank upper or lower triangle is filled by symmetry.';
+}
+function loadText(text, fromExample) {
+  $('msgs').innerHTML = '';
+  try {
+    if (S.src === 'raw') loadRaw(text); else loadMatrix(text);
+    $('exampleTag').hidden = !fromExample;
+    renderVars(); updateCount();
+  } catch (e) { showMsg(e.message, true); }
+}
+function loadRaw(text) {
+  const rows = Core.parseCSV(text);
+  if (rows.length < 4) throw new Error('The file needs a header row and at least three data rows.');
+  const head = rows[0], data = rows.slice(1);
+  const cols = head.map((_, j) => data.map(r => Core.num(r[j])));
+  const numeric = cols.map(c => c.filter(Number.isFinite).length >= 3);
+  S.table = { kind: 'raw', head, cols, nRows: data.length };
+  S.vars = head.map((name, j) => ({ name: name || 'V' + (j + 1), role: numeric[j] ? 'item' : 'ignore', area: '', rev: false, numeric: numeric[j] }));
+  const complete = data.filter(r => r.every(v => Number.isFinite(Core.num(v)))).length;
+  $('dataInfo').textContent = `${data.length} rows × ${head.length} columns; ${complete} rows have no missing values.`;
+}
+function loadMatrix(text) {
+  const rows = Core.parseCSV(text);
+  let head = rows[0];
+  const firstIsName = r => r.length && r[0] !== '' && !Number.isFinite(Core.num(r[0]));
+  let body = rows.slice(1);
+  const rowNames = body.every(firstIsName) || (body.length && body.filter(firstIsName).length >= body.length - 1 && firstIsName(body[0]));
+  if (rowNames && head.length === body[0].length) head = head.slice(1);
+  if (rowNames) body = body.map(r => r.slice(1).length ? [r[0], ...r.slice(1)] : r);
+  let sd = null; const mrows = [], names = [];
+  for (const r of body) {
+    const name = rowNames ? r[0] : null, vals = (rowNames ? r.slice(1) : r).map(Core.num);
+    if (name && /^(sd|sds|std|stdev|std\.? ?dev\.?|standard deviation)s?$/i.test(name.trim())) { sd = vals; continue; }
+    if (name && /^(n|mean|means|m)$/i.test(name.trim())) continue;
+    mrows.push(vals); names.push(name);
+  }
+  const p = head.length;
+  if (mrows.length !== p) throw new Error(`The matrix has ${p} column names but ${mrows.length} rows. Each variable needs one row.`);
+  const cor = Array.from({ length: p }, (_, i) => new Float64Array(p));
+  for (let i = 0; i < p; i++) for (let j = 0; j < p; j++) {
+    let v = mrows[i][j]; if (!Number.isFinite(v)) v = mrows[j][i]; if (i === j && !Number.isFinite(v)) v = 1;
+    if (!Number.isFinite(v)) throw new Error(`Missing correlation between ${head[i]} and ${head[j]}.`);
+    cor[i][j] = v;
+  }
+  for (let i = 0; i < p; i++) {
+    if (Math.abs(cor[i][i] - 1) > 1e-6) throw new Error(`The diagonal entry for ${head[i]} is ${cor[i][i]}, not 1. Supply a correlation matrix.`);
+    for (let j = 0; j < i; j++) if (Math.abs(cor[i][j] - cor[j][i]) > 1e-6) throw new Error(`The matrix is not symmetric at ${head[i]}, ${head[j]}.`);
+  }
+  if (sd && (sd.length !== p || sd.some(x => !(x > 0)))) sd = null;
+  S.table = { kind: 'matrix', head, cor, sd };
+  S.vars = head.map(name => ({ name, role: 'item', area: '', rev: false, numeric: true }));
+  $('dataInfo').textContent = `${p} × ${p} correlation matrix${sd ? ' with SDs' : ' without SDs (standardized composites only)'}.`;
+}
+
+// ---------- variables table ----------
+function renderVars() {
+  const tb = $('varBody'); tb.innerHTML = '';
+  S.vars.forEach((v, i) => {
+    const tr = document.createElement('tr');
+    const role = `<select id="role${i}" aria-label="Role for ${esc(v.name)}" ${v.numeric ? '' : 'disabled'}>
+      ${['item', 'conv', 'disc', 'ignore'].map(r => `<option value="${r}" ${v.role === r ? 'selected' : ''}>${{ item: 'Item', conv: 'Convergent', disc: 'Discriminant', ignore: 'Ignore' }[r]}</option>`).join('')}</select>`;
+    const area = `<select id="area${i}" aria-label="Content area for ${esc(v.name)}" ${v.role === 'item' ? '' : 'disabled'}>
+      <option value="">—</option>${['A', 'B', 'C', 'D', 'E'].map(a => `<option ${v.area === a ? 'selected' : ''}>${a}</option>`).join('')}</select>`;
+    const rev = `<input type="checkbox" id="rev${i}" aria-label="${esc(v.name)} is reverse-scored" ${v.rev ? 'checked' : ''} ${v.role === 'item' ? '' : 'disabled'}>`;
+    tr.innerHTML = `<td class="name" title="${esc(v.name)}">${esc(v.name)}</td><td>${role}</td><td>${area}</td><td>${rev}</td>`;
+    tb.appendChild(tr);
+    tr.querySelector('#role' + i).addEventListener('change', e => {
+      const val = e.target.value;
+      v.role = val; renderVars(); updateCount();
+    });
+    tr.querySelector('#area' + i).addEventListener('change', e => { v.area = e.target.value; });
+    tr.querySelector('#rev' + i).addEventListener('change', e => { v.rev = e.target.checked; });
+  });
+  const hasSD = S.table && (S.table.kind === 'raw' || S.table.sd);
+  $('scoring').querySelector('option[value=raw]').disabled = !hasSD;
+  if (!hasSD) $('scoring').value = 'std';
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function updateCount() {
+  const n = S.vars.filter(v => v.role === 'item').length;
+  let kmin = +$('kmin').value, kmax = +$('kmax').value;
+  if (!n) { $('countHint').textContent = 'Mark at least three variables as items.'; return; }
+  kmax = Math.min(kmax, n); kmin = Math.max(2, Math.min(kmin, kmax));
+  const c = Core.countSubsets(n, kmin, kmax);
+  const mode = $('mode').value;
+  const willHeur = mode === 'heuristic' || (mode === 'auto' && c > 1e6);
+  $('countHint').innerHTML = `${n} items; <span class="chip ${c > 1e6 ? 'warn' : 'ok'}">${c.toLocaleString()} subsets</span> of ${kmin}–${kmax} items. ${willHeur ? 'Smart search will be used.' : 'Every subset will be checked.'}`;
+}
+
+// ---------- running ----------
+function showMsg(t, err) { const d = document.createElement('div'); d.className = 'msg' + (err ? ' err' : ''); d.textContent = t; $('msgs').appendChild(d); }
+function setProgress(f) { $('progress').style.width = (Math.max(0, Math.min(1, f)) * 100).toFixed(1) + '%'; }
+const tick = () => new Promise(r => setTimeout(r, 0));
+function weights() { return { alpha: +$('wA').value || 0, partWhole: +$('wPW').value || 0, partWholeC: +$('wPWC').value || 0, conv: +$('wC').value || 0, disc: +$('wD').value || 0 }; }
+
+async function run() {
+  if (S.running) return;
+  $('msgs').innerHTML = '';
+  const itemsV = S.vars.map((v, i) => [v, i]).filter(([v]) => v.role === 'item');
+  if (itemsV.length < 3) { showMsg('Mark at least three variables as items.', true); return; }
+  const convIs = S.vars.map((v, i) => [v, i]).filter(([v]) => v.role === 'conv').map(([, i]) => i);
+  const discIs = S.vars.map((v, i) => [v, i]).filter(([v]) => v.role === 'disc').map(([, i]) => i);
+  S.critNames = { conv: convIs.map(i => S.vars[i].name), disc: discIs.map(i => S.vars[i].name) };
+  const used = [...itemsV.map(([, i]) => i), ...convIs, ...discIs];
+  let cor, sd, nInfo = '';
+  try {
+    if (S.table.kind === 'raw') {
+      const st = Core.statsFromRaw(used.map(i => S.table.cols[i]));
+      const pos = new Map(used.map((i, k) => [i, k]));
+      cor = []; sd = [];
+      for (let a = 0; a < S.vars.length; a++) { cor.push(new Float64Array(S.vars.length)); }
+      for (const a of used) { sd[a] = st.sd[pos.get(a)]; for (const b of used) cor[a][b] = st.cor[pos.get(a)][pos.get(b)]; }
+      nInfo = `n = ${st.n} complete cases of ${st.nTotal}`;
+    } else { cor = S.table.cor; sd = S.table.sd; nInfo = 'correlation-matrix input'; }
+  } catch (e) { showMsg(e.message, true); return; }
+  const n = itemsV.length;
+  let kmax = Math.min(+$('kmax').value || n, n), kmin = Math.max(2, Math.min(+$('kmin').value || 2, kmax));
+  $('kmin').value = kmin; $('kmax').value = kmax;
+  const rawComp = $('scoring').value === 'raw' && !!sd;
+  const m = Core.buildModel({ cor, sd: sd && sd.length ? sd : null, items: itemsV.map(([, i]) => i), conv: convIs, disc: discIs,
+    rawComposites: rawComp, content: itemsV.map(([v]) => v.area || null), reverse: itemsV.map(([v]) => v.rev), names: itemsV.map(([v]) => v.name) });
+  S.model = m; S.full = null;
+  const w = weights();
+  if (w.partWhole && w.partWholeC) showMsg('Both part–whole r and corrected part–whole r have nonzero weights, so Short and Sweet counts the same property twice. Set one of the two weights to 0.');
+  const cons = { minPerCat: +$('minCat').value || 0, maxRev: $('maxRev').value === '' ? null : +$('maxRev').value };
+  const total = Core.countSubsets(n, kmin, kmax), mode = $('mode').value;
+  const heur = mode === 'heuristic' || (mode === 'auto' && total > 1e6);
+  if (!heur && total > 3e6) { showMsg(`${total.toLocaleString()} subsets is too many to check one by one in a browser. Choose Smart search or narrow the range.`, true); return; }
+  S.running = true; S.cancel = false; $('run').disabled = true; $('cancel').hidden = false;
+  const t0 = performance.now(); const out = [];
+  try {
+    if (!heur) {
+      let i = 0;
+      for (const r of Core.exhaustive(m, kmin, kmax)) {
+        r.score = Core.score(m, r, w); r.feasible = Core.feasible(m, r, cons); out.push(r);
+        if (++i % 20000 === 0) { setProgress(i / total); status(`Checking subsets… ${i.toLocaleString()} of ${total.toLocaleString()}`); await tick(); if (S.cancel) break; }
+      }
+    } else {
+      const restarts = Math.max(5, +$('restarts').value || 150), keep = Math.max(10, +$('keep').value || 500);
+      const span = kmax - kmin + 1;
+      for (const ev of Core.heuristic(m, kmin, kmax, w, cons, { restarts, keep, seed: 20261112 })) {
+        if (ev.done) { for (const r of ev.results) { r.feasible = true; out.push(r); } }
+        const f = ((ev.k - kmin) + (ev.done ? 1 : ev.progress)) / span;
+        setProgress(f); status(`Smart search, ${ev.k} items… ${Math.round(f * 100)}%`); await tick(); if (S.cancel) break;
+      }
+    }
+  } catch (e) { showMsg(e.message, true); }
+  const secs = ((performance.now() - t0) / 1000).toFixed(1);
+  S.results = out.filter(r => r.feasible);
+  S.meta = { nInfo, evaluated: heur ? null : out.length, feasibleN: S.results.length, secs, heur, rawComp, kmin, kmax, omegaMode: false };
+  if ($('relIdx').value === 'omega' && !S.cancel) await omegaRanking(m, w, t0);
+  S.running = false; $('run').disabled = false; $('cancel').hidden = true; setProgress(1);
+  if (S.cancel) showMsg('Stopped early; the table shows the subsets checked so far.');
+  if (heur) showMsg(`Smart search kept the ${(+$('keep').value || 500).toLocaleString()} subsets per length with the highest Short and Sweet. Results depend on the Short and Sweet weights.`);
+  if (m.n > 0 && !rawComp && sd) showMsg('Composites use standardized items.');
+  S.full = Core.evaluate(m, [...Array(m.n).keys()]); S.full.isFull = true; S.full.relUsed = '—';
+  buildHead(); applyFilters();
+  if (m.n >= 5) { await tick(); try { const o = Core.omegaH(m.R.map(r => Array.from(r)), Core.omegaFactors(m.n)); S.full.omega = o.value; S.full.omegaFlag = o.unstable ? o.reason : ''; } catch (e) { S.full.omega = NaN; S.full.omegaFlag = 'computation failed'; } renderRows(); }
+}
+// Re-rank a shortlist by an omega-h-based score (omega-h replaces alpha) for lengths >= omegaMinK.
+async function omegaRanking(m, w, t0) {
+  const minK = Math.max(5, Math.round(+$('omegaMinK').value) || 5), N = Math.max(1, Math.round(+$('omegaN').value) || 200);
+  $('omegaMinK').value = minK; $('omegaN').value = N;
+  const byK = new Map();
+  for (const r of S.results) { if (!byK.has(r.k)) byK.set(r.k, []); byK.get(r.k).push(r); }
+  const kept = [], todo = [];
+  for (const [k, arr] of byK) {
+    if (k < minK) { for (const r of arr) { r.relUsed = 'α'; kept.push(r); } continue; }
+    arr.sort((x, y) => y.score - x.score);
+    for (const r of arr.slice(0, N)) todo.push(r);
+  }
+  S.meta.omegaMode = true; S.meta.omegaMinK = minK; S.meta.omegaN = N;
+  if (!todo.length) { showMsg(`No short forms have ${minK} or more items, so Short and Sweet uses α throughout.`); S.results = kept; return; }
+  let flagged = 0, notDone = 0;
+  for (let i = 0; i < todo.length; i++) {
+    const r = todo[i];
+    if (!S.cancel && r.omega === undefined) {
+      const R = r.S.map(a => r.S.map(b => m.R[a][b]));
+      try { const o = Core.omegaH(R, Core.omegaFactors(r.k)); r.omega = o.value; r.omegaFlag = o.unstable ? o.reason : ''; }
+      catch (e) { r.omega = NaN; r.omegaFlag = 'computation failed'; }
+    }
+    if (r.omega === undefined) { r.score = NaN; r.relUsed = 'ωh not computed'; notDone++; }
+    else if (!Number.isFinite(r.omega)) { r.score = NaN; r.relUsed = 'ωh failed, no value'; }
+    else { r.score = Core.score(m, r, { ...w, useOmega: true }); r.relUsed = r.omegaFlag ? 'ωh †' : 'ωh'; if (r.omegaFlag) flagged++; }
+    if (i % 10 === 9 || i === todo.length - 1) { setProgress((i + 1) / todo.length); status(`Ranking by ωh… ${i + 1} of ${todo.length}`); await tick(); }
+  }
+  S.results = kept.concat(todo);
+  S.meta.secs = ((performance.now() - t0) / 1000).toFixed(1);
+  showMsg(`Short and Sweet values for short forms of ${minK} or more items use ωh in place of α. For each of those lengths, the top ${N.toLocaleString()} subsets by the α-based Short and Sweet were re-ranked by ωh; the other subsets of those lengths were dropped.${flagged ? ` ${flagged.toLocaleString()} of the shortlisted subsets have a flagged (†) ωh, which is used as computed.` : ''}${notDone ? ` Stopped early: ${notDone.toLocaleString()} have no ωh yet and no Short and Sweet value.` : ''}`);
+}
+function status(text) { $('status').innerHTML = `<span>${text}</span>`; }
+
+// ---------- results table ----------
+function columns() {
+  const m = S.model; if (!m) return [];
+  const c = [
+    { key: 'k', label: 'k', get: r => r.k, d: 0 },
+    { key: 'items', label: 'Items', get: r => (r.isFull ? `Full scale (all ${r.k} items)` : r.S.map(i => m.names[i]).join(', ')), cls: 'items', text: true },
+    { key: 'std_alpha', label: 'α std', get: r => r.std_alpha },
+  ];
+  if (m.hasSD) c.push({ key: 'raw_alpha', label: 'α raw', get: r => r.raw_alpha });
+  c.push({ key: 'lambda2', label: 'λ₂', get: r => r.lambda2 });
+  c.push({ key: 'omega', label: 'ωh', get: r => r.omega, omega: true });
+  c.push({ key: 'r_part_whole', label: 'r part–whole', get: r => r.r_part_whole });
+  c.push({ key: 'r_part_whole_c', label: 'r part–whole, corrected', title: 'Part–whole r corrected for overlap (Levy, 1967). Not part of OASIS.', get: r => r.r_part_whole_c });
+  m.convs.forEach((_, q) => c.push({ key: 'conv' + q, label: `r convergent (${S.critNames.conv[q]})`, get: r => r.conv[q] }));
+  m.discs.forEach((_, q) => c.push({ key: 'disc' + q, label: `r discriminant (${S.critNames.disc[q]})`, get: r => r.disc[q] }));
+  m.cats.forEach((cat, j) => c.push({ key: 'cat' + j, label: 'Area ' + cat, get: r => r.cat[j], d: 0 }));
+  if (m.reverse.some(Boolean)) c.push({ key: 'rev', label: 'Rev.', title: 'Number of reverse-scored items in the short form', get: r => r.rev, d: 0 });
+  if (S.meta && S.meta.omegaMode) c.push({ key: 'relUsed', label: 'Reliability used', title: 'Reliability index used in this row\'s Short and Sweet value', get: r => r.relUsed || 'α', text: true });
+  c.push({ key: 'score', label: 'Short and Sweet', title: 'Weighted α + part–whole r + corrected part–whole r + mean convergent r − mean |discriminant r| (weights under Short and Sweet weights and constraints). Higher is better. See How each index is computed.', get: r => r.score });
+  return c;
+}
+function buildHead() {
+  const cols = columns(); S.cols = cols;
+  $('resHead').innerHTML = '<tr>' + cols.map(c => `<th class="${c.cls || ''}" scope="col"${c.title ? ` title="${c.title}"` : ''}><button type="button" data-key="${c.key}" ${S.sort.key === c.key ? 'data-active' : ''}>${c.label}${S.sort.key === c.key ? (S.sort.dir < 0 ? ' ↓' : ' ↑') : ''}</button></th>`).join('') + '</tr>';
+  $('resHead').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    const k = b.dataset.key; S.sort = { key: k, dir: S.sort.key === k ? -S.sort.dir : (k === 'k' || k === 'items' ? 1 : -1) }; buildHead(); applyFilters(true);
+  }));
+}
+function parseRange(s) { const m = String(s).trim().match(/^(\d+)\s*(?:-|–|to)\s*(\d+)$/); if (m) return [+m[1], +m[2]]; const v = parseInt(s, 10); return Number.isFinite(v) ? [v, v] : null; }
+function applyFilters(keepPage) {
+  const m = S.model; if (!m) return;
+  const kr = parseRange($('fK').value), fA = parseFloat($('fA').value), fW = parseFloat($('fW').value), fPW = parseFloat($('fPW').value), fC = parseFloat($('fC').value), fD = parseFloat($('fD').value);
+  const toks = s => s.split(/[\s,;]+/).map(t => t.trim().toLowerCase()).filter(Boolean);
+  const inc = toks($('fInc').value), exc = toks($('fExc').value);
+  const idxOf = t => m.names.findIndex(n => n.toLowerCase() === t);
+  const incI = inc.map(idxOf), excI = exc.map(idxOf);
+  const alphaOf = r => (m.hasSD && S.meta.rawComp ? r.raw_alpha : r.std_alpha);
+  S.view = S.results.filter(r => {
+    if (kr && (r.k < kr[0] || r.k > kr[1])) return false;
+    if (Number.isFinite(fA) && !(alphaOf(r) >= fA)) return false;
+    if (Number.isFinite(fW) && !(r.omega >= fW)) return false;
+    if (Number.isFinite(fPW) && !(r.r_part_whole >= fPW)) return false;
+    if (Number.isFinite(fC) && r.conv && r.conv.some(x => !(x >= fC))) return false;
+    if (Number.isFinite(fD) && r.disc && r.disc.some(x => !(Math.abs(x) <= fD))) return false;
+    for (const i of incI) if (i < 0 || !r.S.includes(i)) return false;
+    for (const i of excI) if (i >= 0 && r.S.includes(i)) return false;
+    return true;
+  });
+  const topN = parseInt($('fTop').value, 10);
+  if (topN > 0) {
+    const perK = $('fTopScope').value === 'k', groups = new Map();
+    for (const r of S.view) { const g = perK ? r.k : 0; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(r); }
+    S.view = [...groups.values()].flatMap(a => a.sort((x, y) => (Number.isFinite(y.score) ? y.score : -Infinity) - (Number.isFinite(x.score) ? x.score : -Infinity)).slice(0, topN));
+  }
+  const col = S.cols.find(c => c.key === S.sort.key) || S.cols[S.cols.length - 1];
+  const dir = S.sort.dir;
+  S.view.sort((a, b) => {
+    const x = col.get(a), y = col.get(b);
+    if (col.text) return dir * String(x).localeCompare(String(y));
+    const xn = Number.isFinite(x), yn = Number.isFinite(y);
+    if (!xn && !yn) return 0; if (!xn) return 1; if (!yn) return -1;
+    return dir * (x - y);
+  });
+  if (!keepPage) S.page = 0;
+  const meta = S.meta;
+  $('status').innerHTML = `<span><strong>${(meta.omegaMode ? meta.feasibleN : S.results.length).toLocaleString()}</strong> subsets${meta.heur ? ' kept by smart search' : ' checked'}${meta.evaluated != null && meta.evaluated !== meta.feasibleN ? ` (${(meta.evaluated - meta.feasibleN).toLocaleString()} failed the constraints)` : ''}${meta.omegaMode ? `; ωh ranking kept the top ${meta.omegaN.toLocaleString()} per length from ${meta.omegaMinK} items` : ''}</span><span><strong>${S.view.length.toLocaleString()}</strong> pass the filters</span><span>${meta.nInfo}</span><span>${meta.secs} s</span>`;
+  renderRows();
+}
+function renderRows() {
+  const pages = Math.max(1, Math.ceil(S.view.length / PAGE));
+  S.page = Math.min(S.page, pages - 1);
+  const rows = S.view.slice(S.page * PAGE, S.page * PAGE + PAGE);
+  const rowHTML = r => S.cols.map(c => {
+    let v = c.get(r);
+    if (c.omega) {
+      if (r.k < 5) return '<td title="ωh is not computed for fewer than 5 items: the 2-group-factor model is not identified at 4 items">—</td>';
+      if (v === undefined) return '<td></td>';
+      return `<td>${fmt(v)}${r.omegaFlag ? ` <span class="flag" title="${esc(r.omegaFlag)}">†</span>` : ''}</td>`;
+    }
+    return `<td class="${c.cls || ''}">${c.text ? esc(v) : fmt(v, c.d ?? 3)}</td>`;
+  }).join('');
+  const fullRow = S.full ? `<tr class="fullrow" title="Full scale, for reference: not ranked, filtered or counted">${rowHTML(S.full)}</tr>` : '';
+  $('resBody').innerHTML = fullRow + (rows.map(r => '<tr>' + rowHTML(r) + '</tr>').join('') || `<tr><td colspan="${S.cols.length}" style="text-align:left">No subsets pass the filters.</td></tr>`);
+  $('pageInfo').textContent = S.view.length ? `Rows ${(S.page * PAGE + 1).toLocaleString()}–${Math.min(S.view.length, (S.page + 1) * PAGE).toLocaleString()} of ${S.view.length.toLocaleString()}` : '';
+  $('prev').disabled = S.page === 0; $('next').disabled = S.page >= pages - 1;
+}
+
+// ---------- omega on demand ----------
+async function computeOmega() {
+  const m = S.model; if (!m || S.running) return;
+  const cap = Math.max(1, +$('omegaCap').value || 1000);
+  const todo = S.view.filter(r => r.k >= 5 && r.omega === undefined).slice(0, cap);
+  if (!todo.length) { showMsg('Every filtered subset with 5 or more items already has ωh.'); return; }
+  S.running = true; S.cancel = false; $('omegaBtn').disabled = true; $('cancel').hidden = false;
+  const t0 = performance.now();
+  for (let i = 0; i < todo.length; i++) {
+    const r = todo[i], R = r.S.map(a => r.S.map(b => m.R[a][b]));
+    try { const o = Core.omegaH(R, Core.omegaFactors(r.k)); r.omega = o.value; r.omegaFlag = o.unstable ? o.reason : ''; }
+    catch (e) { r.omega = NaN; r.omegaFlag = 'computation failed'; }
+    if (i % 10 === 9 || i === todo.length - 1) { setProgress((i + 1) / todo.length); status(`Computing ωh… ${i + 1} of ${todo.length}`); await tick(); if (S.cancel) break; }
+  }
+  S.running = false; $('omegaBtn').disabled = false; $('cancel').hidden = true;
+  S.meta.secs = ((performance.now() - t0) / 1000).toFixed(1);
+  applyFilters(true);
+}
+
+// ---------- export ----------
+function toCSV(rows) {
+  const cols = S.cols, q = s => /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  const lines = [cols.map(c => q(c.label)).concat(['omega_flag']).join(',')];
+  for (const r of (S.full ? [S.full, ...rows] : rows)) lines.push(cols.map(c => { const v = c.get(r); return c.text ? q(String(v)) : (v === undefined || Number.isNaN(v) ? '' : String(+v.toFixed(6))); }).concat([q(r.omegaFlag || '')]).join(','));
+  return lines.join('\n');
+}
+async function exportCSV(rows) {
+  if (!S.model) return;
+  const data = toCSV(rows), filename = 'short-form-results.csv';
+  try {
+    const dl = window.claude && typeof window.claude.use === 'function' ? await window.claude.use('downloads') : null;
+    if (dl) { await dl.save({ filename, data }); return; }
+  } catch (e) { if (e && e.code === 'declined') return; }
+  try {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'text/csv' })); a.download = filename;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  } catch (e) { showMsg('The CSV could not be saved here. Copy it from the paste box instead.', true); $('paste').value = data; }
+}
+
+// ---------- wiring ----------
+$('srcRaw').addEventListener('click', () => setSource('raw'));
+$('srcMat').addEventListener('click', () => setSource('matrix'));
+$('file').addEventListener('change', e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => loadText(String(rd.result), false); rd.readAsText(f); });
+$('usePaste').addEventListener('click', () => loadText($('paste').value, false));
+$('loadExample').addEventListener('click', () => { setSource('raw'); loadExample(); });
+$('allItems').addEventListener('click', () => { S.vars.forEach(v => { if (v.numeric && v.role !== 'conv' && v.role !== 'disc') v.role = 'item'; }); renderVars(); updateCount(); });
+$('noItems').addEventListener('click', () => { S.vars.forEach(v => { v.role = 'ignore'; }); renderVars(); updateCount(); });
+['kmin', 'kmax', 'mode'].forEach(id => $(id).addEventListener('input', updateCount));
+$('run').addEventListener('click', run);
+$('cancel').addEventListener('click', () => { S.cancel = true; });
+['fTop', 'fK', 'fA', 'fW', 'fPW', 'fC', 'fD', 'fInc', 'fExc'].forEach(id => $(id).addEventListener('input', () => applyFilters()));
+$('fTopScope').addEventListener('change', () => applyFilters());
+$('prev').addEventListener('click', () => { S.page--; renderRows(); });
+$('next').addEventListener('click', () => { S.page++; renderRows(); });
+$('omegaBtn').addEventListener('click', computeOmega);
+$('exportF').addEventListener('click', () => exportCSV(S.view));
+$('exportA').addEventListener('click', () => exportCSV(S.results));
+
+function loadExample() {
+  loadText(EXAMPLE_CSV, true);
+  S.vars.forEach(v => { if (v.name === 'NEOcons') v.role = 'conv'; else if (v.name === 'gse') v.role = 'disc'; });
+  renderVars(); $('kmin').value = 5; $('kmax').value = 7; $('scoring').value = 'raw'; updateCount();
+}
+setSource('raw'); loadExample(); run();
+</script>
+</body>
+</html>
